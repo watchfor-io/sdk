@@ -1,0 +1,13 @@
+{
+	"name": "watchfor-sdk-tests",
+	"private": true,
+	"description": "Cross-language tests for the WatchFor SDKs in this repository. Not published; the npm package is typescript/.",
+	"license": "MIT",
+	"scripts": {
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"esbuild": "0.28.2",
+		"vitest": "5.1.2"
+	}
+}

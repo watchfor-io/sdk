@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/watchfor-io/sdk/security/advisories/new
+    about: Report it privately, please — not in a public issue.
+  - name: API documentation
+    url: https://watchfor.io/docs/api
+    about: Endpoints, authentication, rate limits and the OpenAPI description.

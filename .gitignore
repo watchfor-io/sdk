@@ -1,0 +1,26 @@
+# Dependencies and build output
+node_modules/
+typescript/dist/
+python/dist/
+python/build/
+*.egg-info/
+__pycache__/
+*.pyc
+.venv*/
+ruby/pkg/
+*.gem
+*.tgz
+*.whl
+
+# Credentials never belong in this repository
+.env
+*.env
+.envrc
+.npmrc
+.pypirc
+
+# Editors
+.idea/
+.vscode/
+*.swp
+.DS_Store

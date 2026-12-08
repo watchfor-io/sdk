@@ -1,0 +1,30 @@
+name: Bug report
+description: Something in the TypeScript, Python or Ruby SDK or CLI does not work as documented.
+labels: [bug]
+body:
+  - type: dropdown
+    id: sdk
+    attributes:
+      label: Which SDK
+      options: [TypeScript (npm), Python (PyPI), Ruby (RubyGems), More than one]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SDK version
+      placeholder: e.g. 0.33.0 (watchfor --version)
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime and OS
+      placeholder: e.g. Node 24 on Ubuntu 24.04, Python 3.12 on macOS
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: The call or command, the result, and the error message. Leave API keys out; replace them with wf_live_...
+    validations:
+      required: true

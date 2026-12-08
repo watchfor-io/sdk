@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Actions are pinned by commit SHA; Dependabot moves the SHA and the version
+  # comment together. Package dependencies are not managed here: the SDKs have
+  # no runtime dependencies, and their sources come from WatchFor's main
+  # repository (see CONTRIBUTING.md).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

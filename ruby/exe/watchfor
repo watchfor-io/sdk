@@ -1,0 +1,149 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# `watchfor` CLI — the same commands, options and exit codes as the npm and
+# PyPI CLIs: 0 done, 1 the API or the network failed, 2 wrong usage (an
+# unknown command or option, a missing argument, no API key). It prints the
+# API's JSON; --json is accepted for parity.
+
+require "json"
+require "watchfor"
+
+USAGE = <<~TEXT
+  Usage: watchfor [--organization <id>] [--json] <command> [options]
+
+  Commands:
+    me                               Which organization and scope the credential acts with
+    organizations | orgs             Organizations the credential can act on (ids for --organization)
+    summary                          Org snapshot: what's up/down right now
+    plan                             Plan, limits and usage
+    monitors [query] [--limit n]     List monitors (optional name/target search)
+    locations                        Probe locations
+    monitor-types                    Monitor types, their targets, config and alert metrics
+    incidents [--status s] [--limit n]
+                                     List incidents (firing|acknowledged|resolved)
+    checks <monitor-id> [--failed] [--cursor c] [--limit n]
+                                     Recent probe results for one monitor
+    report [--period 7d|30d]         Org report vs the previous period
+    metrics [--tag t] [--type t]     Prometheus text format (Pro plan and above)
+    help                             This text
+    --version                        Print the CLI/SDK version
+
+  Env: WATCHFOR_API_KEY (API key or OAuth access token), WATCHFOR_ORGANIZATION,
+       WATCHFOR_BASE_URL (https only, except localhost)
+TEXT
+
+# Per command: options that take a value, switches, and the positional.
+COMMANDS = {
+  "me" => {}, "organizations" => {}, "orgs" => {}, "summary" => {}, "plan" => {},
+  "monitors" => { positional: :optional, values: %w[limit] },
+  "locations" => {}, "monitor-types" => {},
+  "incidents" => { values: %w[status limit] },
+  "checks" => { positional: :required, values: %w[cursor limit], switches: %w[failed] },
+  "report" => { values: %w[period] },
+  "metrics" => { values: %w[tag type] }
+}.freeze
+
+def usage_error(message)
+  warn "#{message}\n\n#{USAGE}"
+  exit 2
+end
+
+args = ARGV.dup
+
+# Global options anywhere on the line. WATCHFOR_ORGANIZATION is the default;
+# OAuth tokens reach every organization their user belongs to, an API key
+# only accepts its own id.
+organization = ENV.fetch("WATCHFOR_ORGANIZATION", nil)
+if (i = args.index("--organization"))
+  organization = args[i + 1].to_s
+  args.slice!(i, 2)
+  usage_error("--organization needs an organization id") if organization.strip.empty?
+elsif (i = args.index { |a| a.start_with?("--organization=") })
+  organization = args.delete_at(i).split("=", 2)[1].to_s
+end
+args.delete("--json")
+
+command = args.shift
+
+if command.nil? || %w[help --help -h].include?(command)
+  puts USAGE
+  exit 0
+end
+if %w[--version -v version].include?(command)
+  puts "watchfor #{Watchfor::VERSION}"
+  exit 0
+end
+
+spec = COMMANDS[command] || usage_error("Unknown command: #{command}")
+
+# Options of the command; an unknown one is refused (an ignored filter
+# printed the unfiltered list as if it were filtered).
+values = {}
+switches = []
+positionals = []
+until args.empty?
+  a = args.shift
+  unless a.start_with?("--")
+    positionals << a
+    next
+  end
+  name, inline = a[2..].split("=", 2)
+  if (spec[:values] || []).include?(name)
+    value = inline || args.shift
+    usage_error("--#{name} needs a value") if value.nil? || value.start_with?("--")
+    values[name] = value
+  elsif (spec[:switches] || []).include?(name)
+    switches << name
+  else
+    known = (spec[:values] || []).map { |v| "--#{v} <value>" } + (spec[:switches] || []).map { |v| "--#{v}" }
+    usage_error("Unknown option --#{name} for \"#{command}\"" +
+                (known.empty? ? " (it takes no options)" : " (it takes #{known.join(', ')})"))
+  end
+end
+if positionals.size > 1 || (positionals.size == 1 && !spec[:positional])
+  usage_error("Unexpected argument: #{positionals.last}")
+end
+usage_error("Usage: watchfor #{command} <monitor-id>") if spec[:positional] == :required && positionals.empty?
+if values["status"] && !%w[firing acknowledged resolved].include?(values["status"])
+  usage_error("--status must be firing, acknowledged or resolved (got \"#{values['status']}\")")
+end
+usage_error("--period must be 7d or 30d (got \"#{values['period']}\")") if values["period"] && !%w[7d 30d].include?(values["period"])
+usage_error("--limit must be a whole number (got \"#{values['limit']}\")") if values["limit"] && values["limit"] !~ /\A[1-9]\d*\z/
+limit = values["limit"]&.to_i
+
+api_key = ENV.fetch("WATCHFOR_API_KEY", nil)
+usage_error("No API key. Set WATCHFOR_API_KEY (an API key or an OAuth access token).") if api_key.nil? || api_key.empty?
+
+begin
+  wf = Watchfor::Client.new(api_key: api_key, base_url: ENV.fetch("WATCHFOR_BASE_URL", Watchfor::DEFAULT_BASE_URL),
+                            organization: organization)
+rescue ArgumentError => e
+  warn "error: #{e.message}"
+  exit 2
+end
+
+begin
+  result =
+    case command
+    when "me" then wf.me
+    when "organizations", "orgs" then wf.organizations.list
+    when "summary" then wf.summary
+    when "plan" then wf.plan
+    when "monitors" then wf.monitors.list(q: positionals.first, limit: limit)
+    when "locations" then wf.locations
+    when "monitor-types" then wf.monitor_types
+    when "incidents" then wf.incidents.list(status: values["status"], limit: limit)
+    when "checks"
+      wf.monitors.checks(positionals.first, cursor: values["cursor"], limit: limit,
+                                            success: switches.include?("failed") ? false : nil)
+    when "report" then wf.report(period: values["period"] || "7d")
+    when "metrics"
+      print wf.metrics(tag: values["tag"], type: values["type"])
+      exit 0
+    end
+  puts JSON.pretty_generate(result)
+rescue Watchfor::Error, SystemCallError, IOError, Timeout::Error => e
+  warn "error: #{e.message}"
+  exit 1
+end

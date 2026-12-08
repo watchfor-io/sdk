@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "watchfor"
+# Read from watchfor/_version.py rather than repeated here. 0.7.1 shipped
+# with metadata saying 0.7.1 and __version__ saying 0.7.0, because the
+# version lived in two places and only one of them got bumped — which meant
+# every request from that release identified itself as watchfor-python/0.7.0
+# in its User-Agent. One place, no drift.
+dynamic = ["version"]
+description = "Official Python SDK + CLI for WatchFor — uptime & infrastructure monitoring (monitors, alert rules, incidents, maintenance windows) over the REST API."
+readme = "README.md"
+requires-python = ">=3.9"
+# SPDX expression (PEP 639); the old "License ::" classifier is deprecated.
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "WatchFor", email = "hello@watchfor.io" }]
+keywords = [
+    "watchfor",
+    "monitoring",
+    "uptime",
+    "sdk",
+    "cli",
+    "incidents",
+    "status-page",
+    "mcp",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Monitoring",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://watchfor.io/docs/api"
+Documentation = "https://watchfor.io/docs/api"
+# The public repository the release workflow publishes from (trusted
+# publishing); PyPI marks these links verified.
+Source = "https://github.com/watchfor-io/sdk/tree/main/python"
+Issues = "https://github.com/watchfor-io/sdk/issues"
+Changelog = "https://github.com/watchfor-io/sdk/blob/main/CHANGELOG.md"
+
+[project.scripts]
+watchfor = "watchfor.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "watchfor._version.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["watchfor*"]

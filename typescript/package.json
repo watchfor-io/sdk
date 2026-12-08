@@ -1,0 +1,56 @@
+{
+	"name": "watchfor",
+	"version": "0.33.0",
+	"description": "Official TypeScript SDK + CLI for WatchFor — uptime & infrastructure monitoring (monitors, alert rules, incidents, maintenance windows) over the REST API.",
+	"keywords": [
+		"watchfor",
+		"monitoring",
+		"uptime",
+		"sdk",
+		"cli",
+		"incidents",
+		"status-page",
+		"mcp"
+	],
+	"homepage": "https://watchfor.io/docs/api",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/watchfor-io/sdk.git",
+		"directory": "typescript"
+	},
+	"bugs": {
+		"url": "https://github.com/watchfor-io/sdk/issues",
+		"email": "hello@watchfor.io"
+	},
+	"license": "MIT",
+	"author": "WatchFor <hello@watchfor.io> (https://watchfor.io)",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		}
+	},
+	"bin": {
+		"watchfor": "dist/cli.js"
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"engines": {
+		"node": ">=18"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json && cp src/schema.d.ts dist/schema.d.ts",
+		"prepublishOnly": "npm run build",
+		"regen-types": "npx -y openapi-typescript@7 ${SPEC:-https://watchfor.io/openapi.json} -o src/schema.d.ts && (cd .. && npx biome check --write sdk/src/schema.d.ts)",
+		"regen-types:local": "SPEC=http://localhost:3000/api/v1/openapi.json npm run regen-types"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"typescript": "^5.6.0"
+	}
+}

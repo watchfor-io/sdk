@@ -1,0 +1,269 @@
+name: Release
+
+# A tag vX.Y.Z on main publishes the three SDKs, each as `watchfor`:
+#   npm       with a provenance statement,
+#   PyPI      with PEP 740 attestations,
+#   RubyGems  with a Sigstore attestation,
+# all through trusted publishing (OpenID Connect): no registry token is stored
+# anywhere. The publish jobs run in the `release` environment and wait until
+# watchfor-release approves; one approval releases all three.
+#
+# Dry run: Actions → Release → Run workflow (any branch or tag). The same
+# checks, build and tests run and the packages are kept as artifacts of the
+# run; nothing is published.
+#
+# Never move or delete a published tag: a registry never accepts the same
+# version twice. If one registry failed, "Re-run failed jobs" retries it; the
+# jobs skip a registry that already has the version.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+  NPM_VERSION: "11.21.3" # trusted publishing needs npm 11.5.1 or newer
+  PYTHON_VERSION: "3.13"
+  RUBY_VERSION: "3.4"
+  SIGSTORE_CLI_VERSION: "0.2.3" # what rubygems/release-gem signs with
+
+jobs:
+  build:
+    name: Check, build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to check that the tag is on main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+
+      - name: Version, tag and changelog agree
+        id: version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            version=$(scripts/check-versions.sh "$GITHUB_REF_NAME")
+            # Only reviewed code is released: the tagged commit must be on main.
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main"
+              exit 1
+            fi
+            publish=true
+          else
+            version=$(scripts/check-versions.sh)
+            publish=false
+            echo "::notice::Dry run of $version from $GITHUB_REF_NAME: nothing is published"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+      - name: Cross-language tests
+        run: |
+          npm ci --no-audit --no-fund
+          npx vitest run
+
+      - name: Build the npm package
+        working-directory: typescript
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          mkdir -p ../out/npm
+          npm pack --pack-destination ../out/npm
+          # npm refuses even a dry run of a version it already has.
+          if [ "$(npm view "watchfor@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "::notice::watchfor $VERSION is already on npm; publish dry run skipped"
+          else
+            npm publish "../out/npm/watchfor-$VERSION.tgz" --dry-run --access public
+          fi
+
+      - name: Build the Python package
+        working-directory: python
+        run: |
+          python -m pip install --quiet build==1.6.1 twine==7.0.0
+          python -m build --outdir ../out/pypi
+          python -m twine check --strict ../out/pypi/*
+
+      - name: Build the gem
+        working-directory: ruby
+        run: |
+          mkdir -p ../out/gem
+          gem build watchfor.gemspec --output "../out/gem/watchfor-${{ steps.version.outputs.version }}.gem"
+
+      - name: Checksums
+        run: |
+          {
+            echo "### watchfor ${{ steps.version.outputs.version }}"
+            echo '```'
+            (cd out && sha256sum npm/* pypi/* gem/*)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: out/npm/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-package
+          path: out/pypi/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ruby-package
+          path: out/gem/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-npm:
+    name: Publish to npm
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: release
+      url: https://www.npmjs.com/package/watchfor/v/${{ needs.build.outputs.version }}
+    permissions:
+      id-token: write # trusted publishing and the provenance statement
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: npm with trusted publishing
+        run: npm install -g "npm@$NPM_VERSION"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: pkg
+      - name: Already on npm?
+        id: existing
+        run: |
+          if [ "$(npm view "watchfor@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "::notice::watchfor $VERSION is already on npm; skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish
+        if: steps.existing.outputs.published != 'true'
+        run: npm publish "pkg/watchfor-$VERSION.tgz" --provenance --access public
+      - name: The registry serves it, with provenance
+        if: steps.existing.outputs.published != 'true'
+        run: |
+          for i in $(seq 1 30); do
+            att=$(npm view "watchfor@$VERSION" dist.attestations.provenance.predicateType 2>/dev/null || true)
+            if [ -n "$att" ]; then echo "provenance: $att"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::watchfor $VERSION has no provenance on npm after 5 minutes"
+          exit 1
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: release
+      url: https://pypi.org/project/watchfor/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write # trusted publishing and the PEP 740 attestations
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python-package
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+          print-hash: true
+      - name: The registry serves it
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null "https://pypi.org/pypi/watchfor/$VERSION/json" && { echo "on PyPI"; exit 0; }
+            sleep 10
+          done
+          echo "::error::watchfor $VERSION is not on PyPI after 5 minutes"
+          exit 1
+
+  publish-rubygems:
+    name: Publish to RubyGems
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: release
+      url: https://rubygems.org/gems/watchfor/versions/${{ needs.build.outputs.version }}
+    permissions:
+      id-token: write # trusted publishing and the Sigstore attestation
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+          bundler: none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ruby-package
+          path: pkg
+      - name: Already on RubyGems?
+        id: existing
+        run: |
+          if curl -fsS -o /dev/null "https://rubygems.org/api/v2/rubygems/watchfor/versions/$VERSION.json"; then
+            echo "::notice::watchfor $VERSION is already on RubyGems; skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Exchange the OIDC token for a short-lived RubyGems key
+        if: steps.existing.outputs.published != 'true'
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+      - name: Sign and publish
+        if: steps.existing.outputs.published != 'true'
+        run: |
+          gem="pkg/watchfor-$VERSION.gem"
+          if gem exec "sigstore-cli:$SIGSTORE_CLI_VERSION" sign "$gem" --bundle "$gem.sigstore.json"; then
+            gem push "$gem" --attestation "$gem.sigstore.json"
+          else
+            echo "::warning::Sigstore signing failed; publishing without an attestation"
+            gem push "$gem"
+          fi
+      - name: The registry serves it
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null "https://rubygems.org/api/v2/rubygems/watchfor/versions/$VERSION.json" && { echo "on RubyGems"; exit 0; }
+            sleep 10
+          done
+          echo "::error::watchfor $VERSION is not on RubyGems after 5 minutes"
+          exit 1
