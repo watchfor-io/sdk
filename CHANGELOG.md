@@ -13,14 +13,15 @@ First npm release published from GitHub Actions with provenance; same code as
 ## 0.33.1 — 2026-12-08
 
 The first release published from this repository: built and tested by GitHub
-Actions and uploaded with trusted publishing, with a provenance statement on
-npm and attestations on PyPI and RubyGems.
+Actions and uploaded with trusted publishing, with attestations on PyPI and
+RubyGems. It was published to PyPI and RubyGems only; its npm upload failed,
+and 0.33.2 brings the same code to npm.
 
-- Package metadata on npm, PyPI and RubyGems points at
+- Package metadata points at
   [github.com/watchfor-io/sdk](https://github.com/watchfor-io/sdk): source,
   issues and this changelog.
 - The npm package includes the MIT license text, like the Python and Ruby
-  packages.
+  packages (on npm from 0.33.2).
 
 ## 0.33.0 — 2026-12-07
 
