@@ -1,6 +1,6 @@
 {
 	"name": "watchfor",
-	"version": "0.33.0",
+	"version": "0.33.1",
 	"description": "Official TypeScript SDK + CLI for WatchFor — uptime & infrastructure monitoring (monitors, alert rules, incidents, maintenance windows) over the REST API.",
 	"keywords": [
 		"watchfor",
@@ -45,9 +45,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json && cp src/schema.d.ts dist/schema.d.ts",
-		"prepublishOnly": "npm run build",
-		"regen-types": "npx -y openapi-typescript@7 ${SPEC:-https://watchfor.io/openapi.json} -o src/schema.d.ts && (cd .. && npx biome check --write sdk/src/schema.d.ts)",
-		"regen-types:local": "SPEC=http://localhost:3000/api/v1/openapi.json npm run regen-types"
+		"prepublishOnly": "npm run build"
 	},
 	"devDependencies": {
 		"@types/node": "^22.0.0",

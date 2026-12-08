@@ -59,6 +59,29 @@ _IDEMPOTENT_METHODS = {"GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"}
 #: refused before sending) is never retried.
 _NO_RESPONSE_CODES = frozenset({"network_error", "timeout"})
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: urllib's own handler would repeat the request
+    with all of its headers, ``Authorization`` included, at whatever address
+    the answer names — another host, even plain http — and turn a POST into a
+    GET. A 3xx is raised as ``WatchForError`` code ``redirect`` instead."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: PLR0913
+        return None
+
+
+#: ``urlopen`` without redirects; proxies and TLS verification as usual.
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _redirect_message(status: int, url: str, location: Optional[str]) -> str:
+    target = f" to {urllib.parse.urljoin(url, location)}" if location else ""
+    return (
+        f"HTTP {status} redirect from {url}{target} — not followed, so the API key "
+        "is only ever sent to the base URL. Set base_url to the address the API "
+        "answers on, e.g. https://watchfor.io (WATCHFOR_BASE_URL)."
+    )
+
+
 JsonDict = dict[str, Any]
 #: A list parameter the API takes comma-separated: a list or a ready string.
 Csv = Union[str, List[str]]
@@ -73,7 +96,8 @@ class WatchForError(Exception):
     plus ``retry_after`` (seconds, from ``Retry-After``) on a 429 or 503. Status
     ``0`` means no response: code ``timeout``, ``network_error`` (DNS,
     refused or reset connection, TLS) or ``invalid_request`` (an id that is
-    empty, "." or "..", refused before sending).
+    empty, "." or "..", refused before sending). A 3xx is never followed: code
+    ``redirect``, and the message names where it pointed.
     """
 
     def __init__(
@@ -369,7 +393,7 @@ class WatchFor:
     ) -> Any:
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with _OPENER.open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
                 if text:
                     return raw.decode("utf-8")
@@ -384,6 +408,12 @@ class WatchFor:
                         resp.status, "invalid_response", _not_api_message(resp.status, url)
                     ) from None
         except urllib.error.HTTPError as exc:  # noqa: PERF203
+            if 300 <= exc.code < 400:
+                location = exc.headers.get("Location") if exc.headers else None
+                exc.close()
+                raise WatchForError(
+                    exc.code, "redirect", _redirect_message(exc.code, url, location)
+                ) from None
             raw = exc.read()
             code, message = "http_error", f"HTTP {exc.code}"
             try:

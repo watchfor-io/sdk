@@ -20,7 +20,7 @@ import {
 } from "../typescript/src/client";
 
 /**
- * Night QA 07#41: the SDKs had no retries and no way to walk a whole list.
+ * Until 0.27.0 the SDKs had no retries and no way to walk a whole list.
  * All three now take an opt-in retry count (off by default — existing
  * callers see no change) and give every cursor-paginated list a lazy
  * iterator. The rules are the same in each SDK:
@@ -198,7 +198,7 @@ describe("npm SDK retries", () => {
 		}).monitors
 			.pause("m1")
 			.catch((e) => e);
-		// The fetch TypeError reaches the caller as the SDK's own error (#312).
+		// The fetch TypeError reaches the caller as the SDK's own error.
 		expect(err).toBeInstanceOf(WatchForError);
 		expect([err.status, err.code]).toEqual([0, "network_error"]);
 		expect(post.calls).toHaveLength(1);

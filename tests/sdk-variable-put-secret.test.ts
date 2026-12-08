@@ -8,7 +8,7 @@ import { WatchFor } from "../typescript/src/client";
  *
  * The Python and Ruby SDKs used to send `secret: false` whenever it was left
  * out, so rotating a secret with only a new value asked the API to store it
- * as a plain variable (night QA 2026-11-20). Left out, the API keeps what the
+ * as a plain variable. Left out, the API keeps what the
  * variable already is.
  */
 
