@@ -595,7 +595,8 @@ function redirectMessage(
 
 /**
  * Every failure of an SDK call: an API error response (its HTTP `status`
- * and the API's `code`; a 3xx is code `redirect`, never followed), or
+ * and the API's `code`; a 3xx is code `redirect`, never followed — with
+ * status 0 in a browser, which hides the redirect), or
  * status `0` when no response came — code
  * `timeout`, `network_error` (DNS, refused or reset connection, TLS) or
  * `invalid_request` (an id that is empty, "." or "..", or a body that
@@ -900,10 +901,16 @@ export class WatchFor {
 		} catch (error) {
 			throw this.noResponse(error, url);
 		}
-		if (
-			res.type === "opaqueredirect" ||
-			(res.status >= 300 && res.status < 400)
-		) {
+		if (res.type === "opaqueredirect") {
+			// A browser hides a redirect it was told not to follow: status 0,
+			// no Location.
+			throw new WatchForError(
+				0,
+				"redirect",
+				`The API at ${url.toString()} answered with a redirect, which the browser hides — not followed, so the API key is only ever sent to the base URL. Set baseUrl to the address the API answers on, e.g. https://watchfor.io (WATCHFOR_BASE_URL).`,
+			);
+		}
+		if (res.status >= 300 && res.status < 400) {
 			throw new WatchForError(
 				res.status,
 				"redirect",

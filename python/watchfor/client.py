@@ -69,8 +69,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-#: ``urlopen`` without redirects; proxies and TLS verification as usual.
-_OPENER = urllib.request.build_opener(_NoRedirect)
+def _opener() -> urllib.request.OpenerDirector:
+    """``urlopen`` without redirects; TLS verification as usual. Built per
+    request, so proxy settings (``https_proxy``, ``no_proxy``…) are read when
+    the call is made, even if they were set after the import."""
+    return urllib.request.build_opener(_NoRedirect)
 
 
 def _redirect_message(status: int, url: str, location: Optional[str]) -> str:
@@ -393,7 +396,7 @@ class WatchFor:
     ) -> Any:
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with _OPENER.open(req, timeout=self.timeout) as resp:
+            with _opener().open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
                 if text:
                     return raw.decode("utf-8")

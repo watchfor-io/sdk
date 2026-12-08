@@ -212,3 +212,76 @@ describe("redirects are never followed", { concurrent: false }, () => {
 		expectRefused(JSON.parse(out.stdout));
 	});
 });
+
+describe("redirects in a browser", () => {
+	// A browser hides a redirect that fetch was told not to follow: the
+	// response is "opaqueredirect" with status 0 and no Location.
+	it("TypeScript reports it as code redirect, status 0", async () => {
+		let init: RequestInit | undefined;
+		const fake = (async (_url: URL, i?: RequestInit) => {
+			init = i;
+			return {
+				type: "opaqueredirect",
+				status: 0,
+				ok: false,
+				headers: new Headers(),
+				text: async () => "",
+			} as unknown as Response;
+		}) as typeof fetch;
+		const wf = new WatchFor({
+			apiKey: "wf_live_x",
+			fetch: fake,
+			maxRetries: 3,
+		});
+		const err = await wf.summary().catch((e: unknown) => e);
+		expect(init?.redirect).toBe("manual");
+		expect(err).toBeInstanceOf(WatchForError);
+		const e = err as WatchForError;
+		expect([e.status, e.code]).toEqual([0, "redirect"]);
+		expect(e.message).toMatch(
+			/redirect, which the browser hides — not followed/,
+		);
+		expect(e.message).toMatch(/baseUrl/);
+	});
+});
+
+describe.skipIf(!python)("Python proxy settings", () => {
+	// The opener that refuses redirects is built per request, so proxy
+	// variables set after the import (and after the client) still apply.
+	let proxy: Server;
+	const proxied: string[] = [];
+	beforeAll(async () => {
+		proxy = createServer((req, res) => {
+			proxied.push(req.url ?? "");
+			res.setHeader("content-type", "application/json");
+			res.end(JSON.stringify({ via: "proxy" }));
+		});
+		await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+	});
+	afterAll(() => {
+		proxy?.close();
+	});
+
+	it("are read when the call is made", async () => {
+		const port = (proxy.address() as AddressInfo).port;
+		const out = await run("python3", [
+			"-I",
+			"-c",
+			[
+				"import os, sys, json",
+				"for k in ('http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY', 'no_proxy', 'NO_PROXY', 'all_proxy', 'ALL_PROXY'):",
+				"    os.environ.pop(k, None)",
+				`sys.path.insert(0, ${JSON.stringify(join(root, "python"))})`,
+				"from watchfor.client import WatchFor",
+				// Port 1: nothing listens there; only the proxy can answer.
+				"wf = WatchFor(api_key='wf_live_x', base_url='http://localhost:1')",
+				`os.environ['http_proxy'] = 'http://127.0.0.1:${port}'`,
+				"print(json.dumps(wf.summary()))",
+			].join("\n"),
+		]);
+		expect(out.stderr).toBe("");
+		expect(out.code).toBe(0);
+		expect(JSON.parse(out.stdout)).toEqual({ via: "proxy" });
+		expect(proxied).toEqual(["http://localhost:1/api/v1/summary"]);
+	});
+});
