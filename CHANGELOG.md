@@ -5,6 +5,11 @@ version number and are released together. Every release has a section here;
 the release workflow refuses a tag without one. Releases before 0.33.0 are
 described in the [WatchFor changelog](https://watchfor.io/changelog).
 
+## 0.33.2 — 2026-12-08
+
+First npm release published from GitHub Actions with provenance; same code as
+0.33.1 (0.33.1 is on PyPI and RubyGems).
+
 ## 0.33.1 — 2026-12-08
 
 The first release published from this repository: built and tested by GitHub

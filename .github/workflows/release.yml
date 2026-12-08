@@ -164,10 +164,10 @@ jobs:
   # `release` environment: the registries' trusted publishers accept only
   # tokens from that environment, so this job's OIDC token can sign but
   # cannot upload anywhere. npm provenance and the PyPI upload cannot be
-  # tried without publishing; the build job runs `npm publish --dry-run`
-  # and `twine check`.
+  # tried without publishing; this job runs the publish job's
+  # `npm publish ./pkg/…` as a dry run, and the build job `twine check`.
   dry-run:
-    name: Dry run — checksums and gem signature (publishes nothing)
+    name: Dry run — checksums, npm dry run, gem signature (publishes nothing)
     needs: build
     if: needs.build.outputs.publish != 'true'
     runs-on: ubuntu-24.04
@@ -195,21 +195,36 @@ jobs:
         run: |
           [ "$(find pkg -type f | wc -l)" = 4 ] || { find pkg -type f; echo "::error::expected exactly four packages"; exit 1; }
           printf '%s  %s\n' \
-            "$NPM_SHA256" "pkg/watchfor-$VERSION.tgz" \
-            "$WHEEL_SHA256" "pkg/watchfor-$VERSION-py3-none-any.whl" \
-            "$SDIST_SHA256" "pkg/watchfor-$VERSION.tar.gz" \
-            "$GEM_SHA256" "pkg/watchfor-$VERSION.gem" | sha256sum --check --strict
+            "$NPM_SHA256" "./pkg/watchfor-$VERSION.tgz" \
+            "$WHEEL_SHA256" "./pkg/watchfor-$VERSION-py3-none-any.whl" \
+            "$SDIST_SHA256" "./pkg/watchfor-$VERSION.tar.gz" \
+            "$GEM_SHA256" "./pkg/watchfor-$VERSION.gem" | sha256sum --check --strict
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: npm publish --dry-run with the publish job's npm and path
+        run: |
+          npm install -g "npm@$NPM_VERSION"
+          # npm refuses even a dry run of a version it already has.
+          if [ "$(npm view "watchfor@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "::notice::watchfor $VERSION is already on npm; npm dry run skipped"
+          else
+            npm publish "./pkg/watchfor-$VERSION.tgz" --dry-run --access public
+          fi
       - name: Sign the gem (Sigstore), as the RubyGems job does
         run: |
-          gem exec "sigstore-cli:$SIGSTORE_CLI_VERSION" sign "pkg/watchfor-$VERSION.gem" --bundle "pkg/watchfor-$VERSION.gem.sigstore.json"
-          ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); abort "no signature in the bundle" unless b["verificationMaterial"] && (b["messageSignature"] || b["dsseEnvelope"]); puts "signed: #{b["mediaType"]}"' "pkg/watchfor-$VERSION.gem.sigstore.json"
+          gem exec "sigstore-cli:$SIGSTORE_CLI_VERSION" sign "./pkg/watchfor-$VERSION.gem" --bundle "./pkg/watchfor-$VERSION.gem.sigstore.json"
+          ruby -rjson -e 'b = JSON.parse(File.read(ARGV[0])); abort "no signature in the bundle" unless b["verificationMaterial"] && (b["messageSignature"] || b["dsseEnvelope"]); puts "signed: #{b["mediaType"]}"' "./pkg/watchfor-$VERSION.gem.sigstore.json"
 
   publish-npm:
     name: Publish to npm
     needs: build
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Counts from when a runner starts the job (not the wait for approval or
+    # for a runner); a hung step fails visibly instead of running for hours.
+    timeout-minutes: 20
     environment:
       name: release
       url: https://www.npmjs.com/package/watchfor/v/${{ needs.build.outputs.version }}
@@ -241,7 +256,9 @@ jobs:
           fi
       - name: Publish
         if: steps.existing.outputs.published != 'true'
-        run: npm publish "pkg/watchfor-$VERSION.tgz" --provenance --access public
+        # "./" matters: npm reads "pkg/watchfor-X.tgz" as a GitHub shorthand
+        # (owner/repo) and tries to clone it; v0.33.1's npm job failed so.
+        run: npm publish "./pkg/watchfor-$VERSION.tgz" --provenance --access public
       - name: The registry serves it, with provenance
         if: steps.existing.outputs.published != 'true'
         run: |
@@ -258,7 +275,7 @@ jobs:
     needs: build
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment:
       name: release
       url: https://pypi.org/project/watchfor/${{ needs.build.outputs.version }}/
@@ -298,7 +315,7 @@ jobs:
     needs: build
     if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment:
       name: release
       url: https://rubygems.org/gems/watchfor/versions/${{ needs.build.outputs.version }}
@@ -330,13 +347,13 @@ jobs:
       # published without its attestation: a failed signature fails the job.
       - name: Sign (Sigstore)
         if: steps.existing.outputs.published != 'true'
-        run: gem exec "sigstore-cli:$SIGSTORE_CLI_VERSION" sign "pkg/watchfor-$VERSION.gem" --bundle "pkg/watchfor-$VERSION.gem.sigstore.json"
+        run: gem exec "sigstore-cli:$SIGSTORE_CLI_VERSION" sign "./pkg/watchfor-$VERSION.gem" --bundle "./pkg/watchfor-$VERSION.gem.sigstore.json"
       - name: Exchange the OIDC token for a short-lived RubyGems key
         if: steps.existing.outputs.published != 'true'
         uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
       - name: Publish with the attestation
         if: steps.existing.outputs.published != 'true'
-        run: gem push "pkg/watchfor-$VERSION.gem" --attestation "pkg/watchfor-$VERSION.gem.sigstore.json"
+        run: gem push "./pkg/watchfor-$VERSION.gem" --attestation "./pkg/watchfor-$VERSION.gem.sigstore.json"
       - name: The registry serves it
         run: |
           for i in $(seq 1 30); do
