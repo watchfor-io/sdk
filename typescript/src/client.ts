@@ -574,8 +574,30 @@ function notApiMessage(status: number, url: string): string {
 }
 
 /**
+ * A 3xx is never followed: the request would carry the API key to whatever
+ * address the answer names. The message says where it pointed.
+ */
+function redirectMessage(
+	status: number,
+	url: URL,
+	location: string | null,
+): string {
+	let target = "";
+	if (location) {
+		try {
+			target = ` to ${new URL(location, url).toString()}`;
+		} catch {
+			target = ` to ${location}`;
+		}
+	}
+	return `HTTP ${status} redirect from ${url.toString()}${target} — not followed, so the API key is only ever sent to the base URL. Set baseUrl to the address the API answers on, e.g. https://watchfor.io (WATCHFOR_BASE_URL).`;
+}
+
+/**
  * Every failure of an SDK call: an API error response (its HTTP `status`
- * and the API's `code`), or status `0` when no response came — code
+ * and the API's `code`; a 3xx is code `redirect`, never followed — with
+ * status 0 in a browser, which hides the redirect), or
+ * status `0` when no response came — code
  * `timeout`, `network_error` (DNS, refused or reset connection, TLS) or
  * `invalid_request` (an id that is empty, "." or "..", or a body that
  * can't be sent as JSON — a BigInt, a circular object — refused before
@@ -867,6 +889,8 @@ export class WatchFor {
 				method,
 				headers,
 				body,
+				// Never follow a 3xx (see redirectMessage).
+				redirect: "manual",
 				signal:
 					this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
 			});
@@ -876,6 +900,22 @@ export class WatchFor {
 			raw = await res.text();
 		} catch (error) {
 			throw this.noResponse(error, url);
+		}
+		if (res.type === "opaqueredirect") {
+			// A browser hides a redirect it was told not to follow: status 0,
+			// no Location.
+			throw new WatchForError(
+				0,
+				"redirect",
+				`The API at ${url.toString()} answered with a redirect, which the browser hides — not followed, so the API key is only ever sent to the base URL. Set baseUrl to the address the API answers on, e.g. https://watchfor.io (WATCHFOR_BASE_URL).`,
+			);
+		}
+		if (res.status >= 300 && res.status < 400) {
+			throw new WatchForError(
+				res.status,
+				"redirect",
+				redirectMessage(res.status, url, res.headers.get("Location")),
+			);
 		}
 		if (text && res.ok) return raw as T;
 		let json: unknown = null;

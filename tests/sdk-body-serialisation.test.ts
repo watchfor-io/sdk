@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { WatchFor, WatchForError } from "../typescript/src/client";
 
 /**
- * SDK weak spot after #312 (reg4-api): the npm SDK serialised the request
+ * Before this fix the npm SDK serialised the request
  * body inside the guard that turns a failed connection into
  * `network_error`. A body JSON can't carry (a BigInt, a circular object)
  * was reported as a network failure — and with retries on, a PATCH was

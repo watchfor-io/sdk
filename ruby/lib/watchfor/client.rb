@@ -100,6 +100,23 @@ module Watchfor
       "Is the base URL right? Use the origin, e.g. https://watchfor.io (WATCHFOR_BASE_URL)."
   end
 
+  # A 3xx is never followed: the request would carry the API key to
+  # whatever address the answer names. The message says where it pointed.
+  def self.redirect_message(status, url, location)
+    target = ""
+    unless location.nil? || location.empty?
+      absolute = begin
+        URI.join(url.to_s, location).to_s
+      rescue URI::Error
+        location
+      end
+      target = " to #{absolute}"
+    end
+    "HTTP #{status} redirect from #{url}#{target} — not followed, so the API key " \
+      "is only ever sent to the base URL. Set base_url to the address the API " \
+      "answers on, e.g. https://watchfor.io (WATCHFOR_BASE_URL)."
+  end
+
   # Retry-After in seconds: the header may be a number of seconds or an
   # HTTP date. nil when absent or unreadable.
   def self.parse_retry_after(value, now: Time.now)
@@ -296,6 +313,8 @@ module Watchfor
 
       raw = res.body.to_s
       status = res.code.to_i
+      # Net::HTTP never follows a 3xx; say where it pointed.
+      raise Error.new(status, "redirect", Watchfor.redirect_message(status, uri, res["Location"])) if status.between?(300, 399)
       return raw if text && status.between?(200, 299)
 
       blank = raw.strip.empty?

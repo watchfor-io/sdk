@@ -5,6 +5,18 @@ version number and are released together. Every release has a section here;
 the release workflow refuses a tag without one. Releases before 0.33.0 are
 described in the [WatchFor changelog](https://watchfor.io/changelog).
 
+## 0.33.1 — 2026-12-08
+
+The first release published from this repository: built and tested by GitHub
+Actions and uploaded with trusted publishing, with a provenance statement on
+npm and attestations on PyPI and RubyGems.
+
+- Package metadata on npm, PyPI and RubyGems points at
+  [github.com/watchfor-io/sdk](https://github.com/watchfor-io/sdk): source,
+  issues and this changelog.
+- The npm package includes the MIT license text, like the Python and Ruby
+  packages.
+
 ## 0.33.0 — 2026-12-07
 
 Notification channels and on-call can now be set up from code, many monitors

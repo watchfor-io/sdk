@@ -62,8 +62,8 @@ jobs:
       - name: Python — build, check, install, run
         working-directory: python
         run: |
-          python -m pip install --quiet build==1.6.1 twine==7.0.0
-          python -m build
+          python -m pip install --quiet --require-hashes --only-binary=:all: -r ../.github/requirements/build.txt
+          python -m build --no-isolation
           python -m twine check --strict dist/*
           python -m venv /tmp/py && /tmp/py/bin/pip install --quiet dist/*.whl
           /tmp/py/bin/watchfor --version
@@ -77,16 +77,18 @@ jobs:
           watchfor --version
           ruby -e 'require "watchfor"; puts Watchfor::VERSION'
 
+  # The oldest runtimes each SDK declares are tested on a best-effort basis:
+  # they are past their end of life, and a toolchain that disappears from
+  # the runners may end the check (the declared floors stay as they are).
   oldest:
-    name: Oldest supported runtimes (Node 18, Python 3.9, Ruby 3.0)
-    runs-on: ubuntu-22.04
+    name: Oldest tested runtimes (Node 18, Python 3.9)
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The test runner needs a current Node; the SDKs under test run on the
-      # oldest Python and Ruby they support.
+      # The test runner needs a current Node; the Python SDK runs on 3.9.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
@@ -94,24 +96,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.9"
-      - uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
-        with:
-          ruby-version: "3.0"
-      - name: Cross-language tests on Python 3.9 and Ruby 3.0
+      - name: Cross-language tests on Python 3.9
         run: |
-          python3 --version && ruby --version
+          python3 --version
           npm ci --no-audit --no-fund
           npx vitest run
       - name: Python 3.9 — install and run
         run: |
           python -m venv /tmp/py && /tmp/py/bin/pip install --quiet ./python
           /tmp/py/bin/watchfor --version
-      - name: Ruby 3.0 — build, install, run
-        working-directory: ruby
-        run: |
-          gem build watchfor.gemspec
-          gem install --local --no-document ./watchfor-*.gem
-          watchfor --version
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "18"
@@ -125,11 +118,39 @@ jobs:
           node dist/cli.js --version
           node --input-type=module -e "import('./dist/index.js').then((m) => { if (typeof m.WatchFor !== 'function') process.exit(1); })"
 
+  # No Ruby 3.0 build exists for ubuntu-24.04, so this job runs in the
+  # official ruby:3.0 image (pinned by digest).
+  oldest-ruby:
+    name: Oldest tested runtime (Ruby 3.0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ruby:3.0.7@sha256:dcb8a8a6ee981f949da505cb9f4f15cde696e7bcb088955bc1f92f23a4cd7a72
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Cross-language tests on Ruby 3.0
+        run: |
+          ruby --version
+          npm ci --no-audit --no-fund
+          npx vitest run
+      - name: Ruby 3.0 — build, install, run
+        working-directory: ruby
+        run: |
+          gem build watchfor.gemspec
+          gem install --local --no-document ./watchfor-*.gem
+          watchfor --version
+
   # The one check the main branch ruleset requires.
   ci-ok:
     name: SDK checks
     if: always()
-    needs: [test, oldest]
+    needs: [test, oldest, oldest-ruby]
     runs-on: ubuntu-24.04
     steps:
       - name: All jobs passed

@@ -12,8 +12,7 @@ import {
 } from "../typescript/src/client";
 
 /**
- * SDK / CLI night-QA findings (2026-11-20), checked against all three
- * packages:
+ * The three CLIs behave the same, checked against all three packages:
  *  - the three CLIs take the same commands and options, refuse an unknown
  *    option (the Ruby CLI ignored --status, a search and --failed and
  *    printed the unfiltered list), print the API's JSON with --json (the
@@ -21,7 +20,7 @@ import {
  *  - an http:// base URL is refused before the key is sent (except
  *    localhost);
  *  - the TypeScript SDK times out (30 s default, like Python and Ruby).
- * SDK 0.26.0 regression QA (2026-11-21):
+ * Regressions fixed in 0.26.0:
  *  - piped --json output stopped at 64 KiB in the TypeScript CLI
  *    (`watchfor --json monitor-types | wc -c` printed 65536): it called
  *    process.exit() before stdout drained into the pipe;
@@ -44,8 +43,8 @@ const BIG_LIST = {
 	has_more: false,
 };
 
-/** Check rows as the API returns them since #339: the deprecated prober
- *  name in `location`, the public location next to it. */
+/** Check rows as the API returns them: the deprecated prober name in
+ *  `location`, the public location next to it. */
 const CHECKS_WITH_LOCATIONS = {
 	object: "list",
 	data: [
@@ -281,9 +280,9 @@ describe.each(clis)("%s CLI", { concurrent: false }, (cli) => {
 });
 
 describe("TypeScript CLI readable output", () => {
-	// SDK 0.27.0 prep (2026-11-24): `watchfor checks <id>` printed the
-	// prober's internal name (`location`, deprecated by #339) where the
-	// dashboard, MCP and the public tools name the location.
+	// Before 0.27.0 `watchfor checks <id>` printed the prober's name
+	// (`location`, deprecated in the API) where the dashboard, MCP and the
+	// public tools name the location.
 	it("checks <id> names the location, never the prober", async () => {
 		const out = await run("ts", ["checks", "m-loc"]);
 		expect(out.code, out.stderr).toBe(0);
