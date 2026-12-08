@@ -44,6 +44,11 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       publish: ${{ steps.version.outputs.publish }}
+      # Each publish job checks that it uploads exactly these bytes.
+      npm_sha256: ${{ steps.checksums.outputs.npm }}
+      wheel_sha256: ${{ steps.checksums.outputs.wheel }}
+      sdist_sha256: ${{ steps.checksums.outputs.sdist }}
+      gem_sha256: ${{ steps.checksums.outputs.gem }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,8 +108,10 @@ jobs:
       - name: Build the Python package
         working-directory: python
         run: |
-          python -m pip install --quiet build==1.6.1 twine==7.0.0
-          python -m build --outdir ../out/pypi
+          # build, twine and the setuptools backend, pinned by hash; built
+          # without isolation so that pinned backend is the one used.
+          python -m pip install --quiet --require-hashes --only-binary=:all: -r ../.github/requirements/build.txt
+          python -m build --no-isolation --outdir ../out/pypi
           python -m twine check --strict ../out/pypi/*
 
       - name: Build the gem
@@ -114,11 +121,21 @@ jobs:
           gem build watchfor.gemspec --output "../out/gem/watchfor-${{ steps.version.outputs.version }}.gem"
 
       - name: Checksums
+        id: checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
+          cd out
+          sum() { sha256sum "$1" | cut -d' ' -f1; }
+          [ "$(find npm pypi gem -type f | wc -l)" = 4 ] || { find npm pypi gem -type f; echo "::error::expected exactly four packages"; exit 1; }
+          echo "npm=$(sum "npm/watchfor-$VERSION.tgz")" >> "$GITHUB_OUTPUT"
+          echo "wheel=$(sum "pypi/watchfor-$VERSION-py3-none-any.whl")" >> "$GITHUB_OUTPUT"
+          echo "sdist=$(sum "pypi/watchfor-$VERSION.tar.gz")" >> "$GITHUB_OUTPUT"
+          echo "gem=$(sum "gem/watchfor-$VERSION.gem")" >> "$GITHUB_OUTPUT"
           {
-            echo "### watchfor ${{ steps.version.outputs.version }}"
+            echo "### watchfor $VERSION"
             echo '```'
-            (cd out && sha256sum npm/* pypi/* gem/*)
+            sha256sum npm/* pypi/* gem/*
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -165,6 +182,10 @@ jobs:
         with:
           name: npm-package
           path: pkg
+      - name: The package is the one the build job made
+        env:
+          SHA256: ${{ needs.build.outputs.npm_sha256 }}
+        run: echo "$SHA256  pkg/watchfor-$VERSION.tgz" | sha256sum --check --strict
       - name: Already on npm?
         id: existing
         run: |
@@ -204,6 +225,15 @@ jobs:
         with:
           name: python-package
           path: dist
+      - name: The files are the ones the build job made
+        env:
+          WHEEL_SHA256: ${{ needs.build.outputs.wheel_sha256 }}
+          SDIST_SHA256: ${{ needs.build.outputs.sdist_sha256 }}
+        run: |
+          [ "$(find dist -type f | wc -l)" = 2 ] || { find dist -type f; echo "::error::expected exactly a wheel and an sdist"; exit 1; }
+          printf '%s  %s\n%s  %s\n' \
+            "$WHEEL_SHA256" "dist/watchfor-$VERSION-py3-none-any.whl" \
+            "$SDIST_SHA256" "dist/watchfor-$VERSION.tar.gz" | sha256sum --check --strict
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           skip-existing: true
@@ -239,6 +269,10 @@ jobs:
         with:
           name: ruby-package
           path: pkg
+      - name: The gem is the one the build job made
+        env:
+          SHA256: ${{ needs.build.outputs.gem_sha256 }}
+        run: echo "$SHA256  pkg/watchfor-$VERSION.gem" | sha256sum --check --strict
       - name: Already on RubyGems?
         id: existing
         run: |
@@ -246,19 +280,17 @@ jobs:
             echo "::notice::watchfor $VERSION is already on RubyGems; skipping"
             echo "published=true" >> "$GITHUB_OUTPUT"
           fi
+      # Sign before any RubyGems credential exists in the job. A gem is never
+      # published without its attestation: a failed signature fails the job.
+      - name: Sign (Sigstore)
+        if: steps.existing.outputs.published != 'true'
+        run: gem exec "sigstore-cli:$SIGSTORE_CLI_VERSION" sign "pkg/watchfor-$VERSION.gem" --bundle "pkg/watchfor-$VERSION.gem.sigstore.json"
       - name: Exchange the OIDC token for a short-lived RubyGems key
         if: steps.existing.outputs.published != 'true'
         uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
-      - name: Sign and publish
+      - name: Publish with the attestation
         if: steps.existing.outputs.published != 'true'
-        run: |
-          gem="pkg/watchfor-$VERSION.gem"
-          if gem exec "sigstore-cli:$SIGSTORE_CLI_VERSION" sign "$gem" --bundle "$gem.sigstore.json"; then
-            gem push "$gem" --attestation "$gem.sigstore.json"
-          else
-            echo "::warning::Sigstore signing failed; publishing without an attestation"
-            gem push "$gem"
-          fi
+        run: gem push "pkg/watchfor-$VERSION.gem" --attestation "pkg/watchfor-$VERSION.gem.sigstore.json"
       - name: The registry serves it
         run: |
           for i in $(seq 1 30); do

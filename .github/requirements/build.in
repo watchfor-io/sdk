@@ -1,0 +1,10 @@
+# Build and check tools for the Python package, installed with hashes:
+#   pip install --require-hashes --only-binary=:all: -r .github/requirements/build.txt
+# Regenerate build.txt after changing a pin here:
+#   uv pip compile --generate-hashes --python-version 3.13 --python-platform linux \
+#     --no-header --annotation-style line build.in -o build.txt
+# setuptools is the build backend (python/pyproject.toml needs >=77); the
+# package is built with --no-isolation so this pinned copy is the one used.
+build==1.6.1
+twine==7.0.0
+setuptools==84.2.1

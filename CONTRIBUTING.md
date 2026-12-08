@@ -31,14 +31,14 @@ npm test
 The tests in `tests/` run all three SDKs and CLIs against local mock servers and
 check that they send the same requests, refuse the same mistakes and print the
 same output. A case for Python or Ruby is skipped when `python3` or `ruby` is
-missing; CI runs everything, on current runtimes and on the oldest supported
-ones (Node 18, Python 3.9, Ruby 3.0).
+missing; CI runs everything on current runtimes, and — on a best-effort basis —
+on the oldest ones the packages declare (Node 18, Python 3.9, Ruby 3.0).
 
 Building each package:
 
 ```bash
 (cd typescript && npm ci && npm run build)                          # dist/
-(cd python && python3 -m pip install build && python3 -m build)     # dist/*.whl, *.tar.gz
+(cd python && python3 -m pip install build && python3 -m build)     # dist/*.whl, *.tar.gz (CI: hashed tools, see .github/requirements)
 (cd ruby && gem build watchfor.gemspec)                             # watchfor-<version>.gem
 ```
 

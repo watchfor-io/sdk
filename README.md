@@ -20,7 +20,9 @@ policies, notification channels, reports and live diagnostics. Each ships the sa
 | Ruby | `gem install watchfor` | Ruby 3.0+ | [ruby/README.md](ruby/README.md) |
 
 None of them has a runtime dependency: the TypeScript SDK uses the platform's
-`fetch`, the Python and Ruby SDKs their standard libraries.
+`fetch`, the Python and Ruby SDKs their standard libraries. The oldest
+versions listed are tested in CI on a best-effort basis; all three are past
+their end of life upstream.
 
 ## Quick start
 

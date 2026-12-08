@@ -13,7 +13,16 @@ environment — publishes:
 
 No registry token exists for any of them: each publish job exchanges the run's
 GitHub OIDC token for a short-lived upload credential, and only jobs in the
-`release` environment of this workflow file are accepted.
+`release` environment of this workflow file are accepted. The `release`
+environment admits only `v*` tags and waits for `watchfor-release` (who cannot
+approve a run they started; admins cannot skip it).
+
+Each publish job checks the SHA-256 of what it uploads against the checksums
+the build job recorded, and the gem is signed before any RubyGems credential
+exists in its job; a gem is never published without its attestation. The
+Python build tools (`build`, `twine`, the `setuptools` backend) are installed
+from `.github/requirements/build.txt`, pinned by hash; `build.in` there says how
+to regenerate it.
 
 ## Steps
 
@@ -27,9 +36,10 @@ GitHub OIDC token for a short-lived upload credential, and only jobs in the
 3. **Changelog.** Add a `## X.Y.Z — YYYY-MM-DD` section to `CHANGELOG.md` in that
    pull request. The release refuses a tag without one.
 4. **Merge** once CI ("SDK checks") is green and `watchfor-release` approved it.
-5. **Tag** the merge commit on `main` and push the tag:
-   `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`. Tags `v*` are immutable;
-   never move or delete one.
+5. **Tag** the merge commit on `main` as `watchfor-io` and push the tag:
+   `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`. Only the repository
+   admin may create a `v*` tag, nobody can move or delete one, and the release
+   refuses a tag that is not on `main`.
 6. **Approve.** The run waits at the three publish jobs; `watchfor-release`
    approves the `release` environment once (Actions → the run → Review
    deployments) and all three publish in parallel.
