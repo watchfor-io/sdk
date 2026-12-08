@@ -50,15 +50,21 @@ to regenerate it.
 
 Actions → **Release** → **Run workflow** on any branch or tag runs the same
 checks, build and tests, including `npm publish --dry-run` and `twine check`,
-and keeps the three packages as artifacts of the run. Nothing is published and
-no approval is asked for.
+and keeps the three packages as artifacts of the run. A **Dry run** job then
+checks the packages against the build job's checksums and signs the gem with
+Sigstore, as the RubyGems job would. It runs outside the `release`
+environment, so its token cannot publish anywhere; nothing is published and no
+approval is asked for. (npm provenance and the PyPI upload cannot be tried
+without publishing.)
 
 ### When one registry fails
 
 The other two may already have published; a version can never be uploaded
 twice. Fix the cause (usually the trusted publisher settings on that registry)
 and use **Re-run failed jobs**: each publish job skips a registry that already
-has the version.
+has the version. Whoever starts a run cannot approve it, so a re-run is
+started by `watchfor-io` and approved by `watchfor-release`, like the first
+run.
 
 ## Verifying a release
 
