@@ -73,7 +73,7 @@ run.
 npm view watchfor@X.Y.Z dist.attestations
 npm install watchfor@X.Y.Z && npm audit signatures
 
-# PyPI: the attestations of each file (also shown on pypi.org as "Verified details")
+# PyPI: the attestations of each file (also on pypi.org: "Provenance" on the release page, View provenance details)
 curl -s https://pypi.org/integrity/watchfor/X.Y.Z/watchfor-X.Y.Z-py3-none-any.whl/provenance
 
 # RubyGems: the version page links the Sigstore attestation and the workflow run
