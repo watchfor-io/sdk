@@ -259,6 +259,23 @@ export type Check = components["schemas"]["Check"];
 export type CheckList = components["schemas"]["CheckList"];
 export type CheckNowAck = components["schemas"]["CheckNowAck"];
 export type Plan = components["schemas"]["Plan"];
+/**
+ * A probe location (`locations()`). The API sends every field; `browser`
+ * marks a location that runs browser checks (Core Web Vitals, browser
+ * checks, browser-mode integrity/SEO) and nothing else.
+ */
+export type Location = Required<components["schemas"]["Location"]>;
+/**
+ * `locations()`: every active public location (one page). With
+ * `whole_regions_only: true` (Free) a monitor's `locations` must hold every
+ * location of each region it uses, of the monitor's kind and able to run it;
+ * one city alone is refused with a 403 that lists the region's ids
+ * (`plan().limits.allow_city_selection` says the same).
+ */
+export type LocationList = Omit<
+	components["schemas"]["LocationList"],
+	"data"
+> & { data: Location[] };
 export type Summary = components["schemas"]["Summary"];
 /** The credential's identity: scope + the organization it acts on. */
 export type Me = components["schemas"]["Me"];
@@ -1051,8 +1068,10 @@ export class WatchFor {
 	/** Probe locations for monitor creation. Each lists `capabilities`
 	 *  (`ipv6`, `port25`, `chromium`, `playwright`) as its probers report
 	 *  them; a monitor whose `required_capabilities` it lacks can't use it
-	 *  (400 on save). */
-	locations(): Promise<List<Record<string, unknown>>> {
+	 *  (400 on save). `whole_regions_only: true` (Free): send every id of a
+	 *  region, e.g. `data.filter((l) => l.region === "Europe" && !l.browser)`
+	 *  for a monitor that isn't a browser check. */
+	locations(): Promise<LocationList> {
 		return this.request("GET", "/locations");
 	}
 	/** Every monitor type with its exact alert metrics + config fields.

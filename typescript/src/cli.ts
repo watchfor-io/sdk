@@ -288,12 +288,16 @@ async function main(): Promise<number> {
 			return 0;
 		}
 		case "locations": {
-			const res = (await wf.locations()) as unknown as {
-				data: { id: string; name: string; region?: string }[];
-			};
+			const res = await wf.locations();
 			if (json) return print(res);
 			for (const l of res.data) {
 				console.log(`${l.id}  ${String(l.region ?? "").padEnd(14)} ${l.name}`);
+			}
+			// Free: one city alone is refused (403), so say how to pick.
+			if (res.whole_regions_only) {
+				console.log(
+					"\nYour plan checks from whole regions: give a monitor every id of a region (browser locations only for browser checks).",
+				);
 			}
 			return 0;
 		}

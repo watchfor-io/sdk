@@ -17,12 +17,17 @@ const wf = new WatchFor({ apiKey: process.env.WATCHFOR_API_KEY! });
 
 const summary = await wf.summary();          // what's up/down right now
 const firing = await wf.incidents.list({ status: "firing" });
+// Free plans check from whole regions; single cities are on Starter and higher.
+const { data: locations } = await wf.locations();
+const europe = locations
+  .filter((l) => l.region === "Europe" && !l.browser) // browser ones: browser checks
+  .map((l) => l.id);
 const monitor = await wf.monitors.create({
   name: "My site",
   type: "http",
   target: "https://example.com",
-  interval: 60,
-  locations: ["<location-id from wf.locations()>"],
+  interval: 300,
+  locations: europe, // every id of the region
 }, "create-example-1"); // optional idempotency key — safe retries
 await wf.alertRules.create(monitor.id!, {
   name: "Slow response",
@@ -407,6 +412,17 @@ option is refused, never ignored). `--json` prints the API's JSON, the same
 in all three; without it the npm CLI prints a short readable summary, while
 the Python and Ruby CLIs always print the JSON. Base URLs must be
 `https://` (plain `http://` only for localhost).
+
+## Source and releases
+
+This package, the Python and Ruby SDKs and the CLI are open source (MIT) at
+[github.com/watchfor-io/sdk](https://github.com/watchfor-io/sdk). Its
+GitHub Actions workflow builds, tests and publishes releases with npm trusted
+publishing — no stored registry token — once a maintainer approves them.
+Each release published there carries a provenance statement naming that
+repository, the workflow and the commit (`npm audit signatures` checks it; see
+[RELEASING.md](https://github.com/watchfor-io/sdk/blob/main/RELEASING.md#verifying-a-release)).
+Bugs and ideas: [issues](https://github.com/watchfor-io/sdk/issues).
 
 ## Links
 

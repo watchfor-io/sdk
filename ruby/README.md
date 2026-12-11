@@ -25,9 +25,13 @@ pp wf.summary
 
 wf.monitors.list["data"].each { |m| puts "#{m['name']} #{m['status']}" }
 
+# Free plans check from whole regions; single cities are on Starter and higher.
+europe = wf.locations["data"]
+  .select { |l| l["region"] == "Europe" && !l["browser"] } # browser ones: browser checks
+  .map { |l| l["id"] }
 mon = wf.monitors.create(
   { name: "example.com", type: "http", target: "https://example.com",
-    interval: 300, locations: ["<location-id>"] }, # from wf.locations
+    interval: 300, locations: europe }, # every id of the region
   idempotency_key: "create-example-1"
 )
 
@@ -342,6 +346,17 @@ option is refused, never ignored). `--json` prints the API's JSON, the same
 in all three; without it the npm CLI prints a short readable summary, while
 the Python and Ruby CLIs always print the JSON. Base URLs must be
 `https://` (plain `http://` only for localhost).
+
+## Source and releases
+
+This gem, the TypeScript and Python SDKs and the CLI are open source (MIT) at
+[github.com/watchfor-io/sdk](https://github.com/watchfor-io/sdk). Its
+GitHub Actions workflow builds, tests and publishes releases with RubyGems
+trusted publishing — no stored API key — once a maintainer approves them.
+Each gem published there is signed with a Sigstore attestation of the
+workflow run that built it, linked from its version page on rubygems.org (see
+[RELEASING.md](https://github.com/watchfor-io/sdk/blob/main/RELEASING.md#verifying-a-release)).
+Bugs and ideas: [issues](https://github.com/watchfor-io/sdk/issues).
 
 Reference: <https://watchfor.io/openapi.json> · <https://watchfor.io/docs/api>
 

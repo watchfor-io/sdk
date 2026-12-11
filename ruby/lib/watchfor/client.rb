@@ -388,6 +388,8 @@ module Watchfor
     # Each location lists "capabilities" ("ipv6", "port25", "chromium",
     # "playwright") as its probers report them; a monitor whose
     # "required_capabilities" it lacks can't use it (400 on save).
+    # "whole_regions_only" true (Free): send every id of a region ("browser"
+    # ones only for browser checks); one city alone is a 403 listing the ids.
     def locations = request("GET", "/locations")
     # type: "http" narrows to one; include: "schema" adds to every config field
     # the JSON Schema of its value as the server validates it and lists the

@@ -5,6 +5,29 @@ version number and are released together. Every release has a section here;
 the release workflow refuses a tag without one. Releases before 0.33.0 are
 described in the [WatchFor changelog](https://watchfor.io/changelog).
 
+## 0.34.0 — 2026-12-11
+
+On Free a monitor checks from whole regions, but the examples created a
+monitor with a single location id, so copying one on Free ended in a refusal.
+The SDKs now read the rule from the API, and every example sends all the ids
+of one region.
+
+- `locations()` returns `whole_regions_only`: `true` when your plan checks
+  from whole regions, so a monitor's `locations` must hold every id of each
+  region it uses. One city alone is refused with a `403` that lists the
+  region's ids.
+- `plan()` returns `limits.allow_city_selection` (`false` on Free). Picking
+  single cities is on Starter and higher.
+- TypeScript: `locations()` returns `LocationList`, whose `data` items are
+  `Location` with every field typed (`id`, `name`, `region`, `browser`,
+  `capabilities`, …). Both types are exported, so filtering a region's ids
+  needs no casts.
+- The npm CLI's `watchfor locations` adds a line when your plan checks from
+  whole regions; `--json` prints the API's JSON as before.
+- READMEs: the create-monitor examples pick every location of one region and
+  leave out the browser locations, which run browser checks only. The
+  TypeScript example checks every 300 seconds, which every plan allows.
+
 ## 0.33.2 — 2026-12-08
 
 First npm release published from GitHub Actions with provenance; same code as

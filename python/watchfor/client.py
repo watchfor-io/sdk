@@ -564,7 +564,9 @@ class WatchFor:
         """Probe locations a monitor can run from. Each lists ``capabilities``
         (``ipv6``, ``port25``, ``chromium``, ``playwright``) as its probers
         report them; a monitor whose ``required_capabilities`` it lacks can't
-        use it (400 on save)."""
+        use it (400 on save). ``whole_regions_only`` true (Free): send every
+        id of a region (``browser`` ones only for browser checks); one city
+        alone is refused with a 403 that lists the region's ids."""
         return self.request("GET", "/locations")
 
     def monitor_types(self, **query: Any) -> Any:
