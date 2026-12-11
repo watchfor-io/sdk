@@ -3226,7 +3226,7 @@ export interface components {
 			target?: string;
 			/** @description Seconds between checks, at most 86400 (24 hours); validated against the plan's per-type minimum. Omitted: the dashboard's default for the type — 60 (page integrity 900, SEO 3600, email round trip 600), raised to the plan's minimum for the type (a clone takes the source's). heartbeat: omit it — the schedule is config.periodSeconds or config.cronExpression (a value sent is ignored) */
 			interval?: number;
-			/** @description Location ids from GET /locations; at least one is required except for heartbeat, which takes none (a non-empty list on a heartbeat is a 400), and safe_browsing and ports, which WatchFor places itself (leave the field out; ids that are sent are replaced). A browser location (capabilities include chromium, not a monitoring location) picked for any other type is stored as its city's monitoring location; one without such a partner is a 400 */
+			/** @description Location ids from GET /locations; at least one is required except for heartbeat, which takes none (a non-empty list on a heartbeat is a 400), and safe_browsing and ports, which WatchFor places itself (leave the field out; ids that are sent are replaced). A browser location (capabilities include chromium, not a monitoring location) picked for any other type is stored as its city's monitoring location; one without such a partner is a 400. Plans without allow_city_selection (GET /plan; Free) check from whole regions: send every location id of each region you use (of the monitor's kind and able to run it — GET /locations → whole_regions_only); one city alone is a 403 that lists the region's ids */
 			locations?: string[];
 			/**
 			 * @description Which locations run each check: roundrobin = one location per check, rotating through the selection; random = one location per check, picked at random from the selection (every plan, same load as roundrobin); parallel = every selected location on every check (plan-gated — GET /plan → limits.allowed_strategies and max_parallel_monitors). A strategy the plan does not include is refused with 403 forbidden.
@@ -3262,7 +3262,7 @@ export interface components {
 			 * @enum {string}
 			 */
 			schedulingStrategy?: "roundrobin" | "random" | "parallel";
-			/** @description Replaces the monitor's locations: at least one (an empty list is a 400), except on a heartbeat, which has none — there [] is its stored value (what GET returns) and any other list is a 400 */
+			/** @description Replaces the monitor's locations: at least one (an empty list is a 400), except on a heartbeat, which has none — there [] is its stored value (what GET returns) and any other list is a 400. Plans without allow_city_selection (GET /plan; Free) check from whole regions: a changed list must hold every location id of each region it uses (one city alone is a 403 that lists the region's ids); sending the stored set again, in any order, always passes */
 			locations?: string[];
 			/** @description Replaces the monitor's tags. Trimmed and stored lowercase; a tag repeated in any case is stored once (["Prod", "prod"] → ["prod"]) */
 			tags?: string[];
@@ -4986,8 +4986,10 @@ export interface components {
 				max_on_call_schedules?: number;
 				/** @description Regions one monitor may use */
 				max_regions?: number;
-				/** @description Locations one monitor may use */
+				/** @description Hand-picked locations one monitor may use (a whole region costs none) */
 				max_locations?: number;
+				/** @description false = whole regions only: a monitor's locations must be every location of each region it uses, one city alone is refused (403). true = pick any cities, e.g. one city for a site that blocks foreign visitors */
+				allow_city_selection?: boolean;
 				/** @description Monitors on the parallel strategy */
 				max_parallel_monitors?: number;
 				/** @description schedulingStrategy values the plan allows */
@@ -5805,6 +5807,8 @@ export interface components {
 			object: "list";
 			data: components["schemas"]["Location"][];
 			has_more: boolean;
+			/** @description true = this organization's plan checks from whole regions only (Free): a monitor's locations must be every location of each region it uses — of the monitor's kind and able to run it — and one city alone is refused with 403 forbidden listing the region's ids. false = any cities (GET /plan → limits.allow_city_selection). */
+			whole_regions_only?: boolean;
 		};
 		IncidentList: {
 			/** @constant */

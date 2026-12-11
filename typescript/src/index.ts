@@ -48,6 +48,8 @@ export {
 	type IntegrityBaselineAccept,
 	type IntegrityBaselineAcceptPending,
 	type List,
+	type Location,
+	type LocationList,
 	type MaintenanceMarking,
 	type MaintenanceWindow,
 	type MaintenanceWindowCompleted,

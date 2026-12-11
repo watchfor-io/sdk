@@ -75,6 +75,37 @@ const CHECKS_WITH_LOCATIONS = {
 	has_more: false,
 };
 
+/** GET /v1/locations on a whole-regions plan (Free). */
+const LOCATIONS_WHOLE_REGIONS = {
+	object: "list",
+	data: [
+		{
+			id: "9f31c2ab-0000-4000-8000-000000000001",
+			object: "location",
+			name: "Frankfurt, Germany",
+			city: "Frankfurt",
+			region: "Europe",
+			country: "Germany",
+			country_code: "DE",
+			browser: false,
+			capabilities: ["ipv6"],
+		},
+		{
+			id: "9f31c2ab-0000-4000-8000-000000000002",
+			object: "location",
+			name: "Vilnius, Lithuania (Browser)",
+			city: "Vilnius",
+			region: "Europe",
+			country: "Lithuania",
+			country_code: "LT",
+			browser: true,
+			capabilities: ["chromium", "playwright"],
+		},
+	],
+	has_more: false,
+	whole_regions_only: true,
+};
+
 const seen: string[] = [];
 let server: Server;
 let base = "";
@@ -90,6 +121,10 @@ beforeAll(async () => {
 		}
 		if (req.url?.startsWith("/api/v1/monitors/m-loc/checks")) {
 			res.end(JSON.stringify(CHECKS_WITH_LOCATIONS));
+			return;
+		}
+		if (req.url?.startsWith("/api/v1/locations")) {
+			res.end(JSON.stringify(LOCATIONS_WHOLE_REGIONS));
 			return;
 		}
 		res.end(
@@ -280,6 +315,21 @@ describe.each(clis)("%s CLI", { concurrent: false }, (cli) => {
 });
 
 describe("TypeScript CLI readable output", () => {
+	// SDK 0.34.0: on a whole-regions plan (Free) one city alone is refused,
+	// so the list says to send every id of a region; --json stays the API's.
+	it("locations says when the plan checks from whole regions", async () => {
+		const out = await run("ts", ["locations"]);
+		expect(out.code, out.stderr).toBe(0);
+		const lines = out.stdout.trim().split("\n");
+		expect(lines[0]).toContain("Frankfurt, Germany");
+		expect(lines[0]).toContain("Europe");
+		expect(lines.at(-1)).toMatch(
+			/^Your plan checks from whole regions: give a monitor every id of a region/,
+		);
+		const json = await run("ts", ["--json", "locations"]);
+		expect(JSON.parse(json.stdout)).toEqual(LOCATIONS_WHOLE_REGIONS);
+	});
+
 	// Before 0.27.0 `watchfor checks <id>` printed the prober's name
 	// (`location`, deprecated in the API) where the dashboard, MCP and the
 	// public tools name the location.
@@ -337,6 +387,23 @@ describe("TypeScript SDK", () => {
 		const err = await wf.summary().catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(WatchForError);
 		expect((err as WatchForError).code).toBe("timeout");
+	});
+	// SDK 0.34.0: locations() is typed, so the README's "every id of a
+	// region" example needs no casts.
+	it("locations() is typed: a region's ids and whole_regions_only", async () => {
+		const wf = new WatchFor({
+			apiKey: "k",
+			fetch: (async () =>
+				new Response(JSON.stringify(LOCATIONS_WHOLE_REGIONS), {
+					headers: { "content-type": "application/json" },
+				})) as typeof fetch,
+		});
+		const { data, whole_regions_only } = await wf.locations();
+		const europe: string[] = data
+			.filter((l) => l.region === "Europe" && !l.browser)
+			.map((l) => l.id);
+		expect(europe).toEqual(["9f31c2ab-0000-4000-8000-000000000001"]);
+		expect(whole_regions_only).toBe(true);
 	});
 	it("sends a User-Agent with its version", async () => {
 		let ua: string | undefined;

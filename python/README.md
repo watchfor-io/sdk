@@ -28,14 +28,20 @@ print(wf.summary())
 for m in wf.monitors.list()["data"]:
     print(m["name"], m["status"])
 
-# Create a monitor (idempotency key optional, for safe retries)
+# Create a monitor (idempotency key optional, for safe retries).
+# Free plans check from whole regions; single cities are on Starter and higher.
+europe = [
+    loc["id"]
+    for loc in wf.locations()["data"]
+    if loc["region"] == "Europe" and not loc["browser"]  # browser ones: browser checks
+]
 mon = wf.monitors.create(
     {
         "name": "example.com",
         "type": "http",
         "target": "https://example.com",
         "interval": 300,
-        "locations": ["<location-id>"],  # from wf.locations()
+        "locations": europe,  # every id of the region
     },
     idempotency_key="create-example-1",
 )
@@ -407,17 +413,21 @@ create/update/delete). See
 reachable with OAuth 2.1 access tokens (pass one as `api_key`; see
 [Organizations](#organizations)).
 
+## Source and releases
+
+This package, the TypeScript and Ruby SDKs and the CLI are open source (MIT)
+at [github.com/watchfor-io/sdk](https://github.com/watchfor-io/sdk). Its
+GitHub Actions workflow builds, tests and publishes releases with PyPI
+trusted publishing — no stored upload token — once a maintainer approves
+them. The files of each release published there carry a signed attestation
+of the workflow run that built them, shown under “Provenance” on the release
+page (View provenance details; see
+[RELEASING.md](https://github.com/watchfor-io/sdk/blob/main/RELEASING.md#verifying-a-release)).
+Bugs and ideas: [issues](https://github.com/watchfor-io/sdk/issues).
+
 ## Reference
 
 - OpenAPI spec: <https://watchfor.io/openapi.json>
 - Guides: <https://watchfor.io/docs/api>
 
 MIT License.
-
-## Releasing
-
-Releases are built, tested and published by GitHub Actions from
-[watchfor-io/sdk](https://github.com/watchfor-io/sdk) with PyPI trusted
-publishing: no stored upload token, and every file carries a signed
-attestation of the workflow run that built it. See
-[RELEASING.md](https://github.com/watchfor-io/sdk/blob/main/RELEASING.md).
