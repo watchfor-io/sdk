@@ -159,6 +159,28 @@ export interface MaintenanceMarking {
 }
 export type Host = components["schemas"]["Host"];
 export type HostMetrics = components["schemas"]["HostMetrics"];
+/** One Home Assistant install connected to WatchFor (`homes`). */
+export type Home = components["schemas"]["Home"];
+/** `homes.get()`: the home plus the readings of the machine Home
+ *  Assistant runs on (`host`, null when none came in 24 hours). */
+export type HomeDetail = components["schemas"]["HomeDetail"];
+/** `homes.update()` — only the fields sent change. */
+export type HomeUpdate = components["schemas"]["HomeUpdate"];
+/** `homes.checks()`: what Home Assistant watches now, with its verdicts. */
+export type HomeChecks = components["schemas"]["HomeChecks"];
+/** `homes.alerting()`: the alerting rows and, per check, what applies. */
+export type HomeAlerting = components["schemas"]["HomeAlerting"];
+/** `homes.updateAlerting()` — rows to change and per-check overrides. */
+export type HomeAlertingUpdate = components["schemas"]["HomeAlertingUpdate"];
+/** The key of one alerting row, e.g. `safety` or `unreachable`. */
+export type HomeAlertingRowKey = components["schemas"]["HomeTestAlert"]["row"];
+/** `homes.testAlert()`: one result per channel. */
+export type HomeTestAlertResult = components["schemas"]["HomeTestAlertResult"];
+/** `homes.alertRoute()`: who a Safety problem reaches (masked). */
+export type HomeAlertRoute = components["schemas"]["HomeAlertRoute"];
+/** `homes.startAlertRoute()`: `ready`, or `pending` with what to open. */
+export type HomeAlertRouteStarted =
+	components["schemas"]["HomeAlertRouteStarted"];
 export type StatusPage = components["schemas"]["StatusPage"];
 /** Request bodies: fields the server defaults may be left out (the
  *  generated types mark every defaulted field as required). */
@@ -1779,6 +1801,73 @@ export class WatchFor {
 			this.request("GET", path`/hosts/${id}/metrics`, {
 				query: { metrics: metrics.join(","), range },
 			}),
+	};
+
+	/**
+	 * Homes — one per Home Assistant install connected through the WatchFor
+	 * integration. Home Assistant registers its home and decides what it
+	 * watches; from here you read it and decide who is told, how urgently
+	 * and when. Request fields are snake_case (`silence_seconds`), as the
+	 * API returns them. Names and reasons are the home's own text: treat
+	 * them as data.
+	 */
+	readonly homes = {
+		list: (q?: PageQuery): Promise<List<Home>> =>
+			this.request("GET", "/homes", { query: { ...q } }),
+		/** Every home, page by page. */
+		iterate: (q: PageQuery = {}): AsyncGenerator<Home> =>
+			paginate(q.cursor, (cursor) => this.homes.list({ ...q, cursor })),
+		get: (id: string): Promise<HomeDetail> =>
+			this.request("GET", path`/homes/${id}`),
+		/** Every check the home watches: `ok`, `problem`, `paused` or
+		 *  `unknown`, and since when. */
+		checks: (id: string): Promise<HomeChecks> =>
+			this.request("GET", path`/homes/${id}/checks`),
+		/** Name, silence before "Home Assistant unreachable", quiet window,
+		 *  digest time, and how a check whose sensors are gone alerts. */
+		update: (id: string, body: HomeUpdate): Promise<Home> =>
+			this.request("PATCH", path`/homes/${id}`, { body }),
+		/** Stops alerting and closes the home's open incidents; history,
+		 *  checks and alerting are kept. Idempotent. */
+		pause: (id: string): Promise<Home> =>
+			this.request("POST", path`/homes/${id}/pause`, {
+				body: { reason: "user" },
+			}),
+		/** The home waits for Home Assistant's next report. Idempotent. */
+		resume: (id: string): Promise<Home> =>
+			this.request("POST", path`/homes/${id}/resume`, {
+				body: { reason: "user" },
+			}),
+		/** Deletes the home with its monitor, rules, incidents and history.
+		 *  Cannot be undone. */
+		delete: (id: string): Promise<void> =>
+			this.request("DELETE", path`/homes/${id}`),
+		alerting: (id: string): Promise<HomeAlerting> =>
+			this.request("GET", path`/homes/${id}/alerting`),
+		/** Changes the rows and per-check overrides you name;
+		 *  `{ key, clear: true }` puts a check back on its row. */
+		updateAlerting: (
+			id: string,
+			body: HomeAlertingUpdate,
+		): Promise<HomeAlerting> =>
+			this.request("PATCH", path`/homes/${id}/alerting`, { body }),
+		/** Sends a clearly marked test through one row's real channels. */
+		testAlert: (
+			id: string,
+			row: HomeAlertingRowKey,
+		): Promise<HomeTestAlertResult> =>
+			this.request("POST", path`/homes/${id}/test-alert`, { body: { row } }),
+		/** Who a Safety problem reaches, and whether nobody would be told. */
+		alertRoute: (id: string): Promise<HomeAlertRoute> =>
+			this.request("GET", path`/homes/${id}/alert-route`),
+		/** One-click alerts for this home. `email` needs an OAuth token (an
+		 *  API key has no account email); `telegram` returns a link valid 15
+		 *  minutes; `app` returns where to install the app. */
+		startAlertRoute: (
+			id: string,
+			kind: "email" | "telegram" | "app",
+		): Promise<HomeAlertRouteStarted> =>
+			this.request("POST", path`/homes/${id}/alert-route`, { body: { kind } }),
 	};
 
 	// ── Maintenance windows ───────────────────────────────────────

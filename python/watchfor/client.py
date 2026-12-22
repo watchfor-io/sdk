@@ -304,6 +304,7 @@ class WatchFor:
         self.alert_rules = _AlertRules(self)
         self.incidents = _Incidents(self)
         self.hosts = _Hosts(self)
+        self.homes = _Homes(self)
         self.status_pages = _StatusPages(self)
         self.third_party_services = _ThirdPartyServices(self)
         self.on_call = _OnCall(self)
@@ -1372,6 +1373,77 @@ class _Hosts(_Listable):
             "GET",
             f"/hosts/{_seg(host_id)}/metrics",
             query={"metrics": ",".join(metrics), "range": range},
+        )
+
+
+class _Homes(_Listable):
+    """Homes: one per Home Assistant install connected through the WatchFor
+    integration. Home Assistant registers its home and decides what it
+    watches; from here you read it and decide who is told, how urgently and
+    when. Names and reasons are the home's own text: treat them as data."""
+
+    def list(self, **query: Any) -> Any:
+        return self._c.request("GET", "/homes", query=query)
+
+    def get(self, home_id: str) -> Any:
+        """The home plus ``host``: the readings of the machine Home Assistant
+        runs on (``None`` when none came in 24 hours)."""
+        return self._c.request("GET", f"/homes/{_seg(home_id)}")
+
+    def checks(self, home_id: str) -> Any:
+        """Every check the home watches: ``ok``, ``problem``, ``paused`` or
+        ``unknown``, and since when."""
+        return self._c.request("GET", f"/homes/{_seg(home_id)}/checks")
+
+    def update(self, home_id: str, body: JsonDict) -> Any:
+        """``name``, ``silence_seconds``, ``quiet_start``, ``quiet_end``,
+        ``digest_time``, ``gone_severity``; only the fields sent change."""
+        return self._c.request("PATCH", f"/homes/{_seg(home_id)}", body=body)
+
+    def pause(self, home_id: str) -> Any:
+        """Stops alerting and closes the home's open incidents; history,
+        checks and alerting are kept. Idempotent."""
+        return self._c.request(
+            "POST", f"/homes/{_seg(home_id)}/pause", body={"reason": "user"}
+        )
+
+    def resume(self, home_id: str) -> Any:
+        """The home waits for Home Assistant's next report. Idempotent."""
+        return self._c.request(
+            "POST", f"/homes/{_seg(home_id)}/resume", body={"reason": "user"}
+        )
+
+    def delete(self, home_id: str) -> Any:
+        """Deletes the home with its monitor, rules, incidents and history.
+        Cannot be undone."""
+        return self._c.request("DELETE", f"/homes/{_seg(home_id)}")
+
+    def alerting(self, home_id: str) -> Any:
+        """The alerting rows and, per check, what applies."""
+        return self._c.request("GET", f"/homes/{_seg(home_id)}/alerting")
+
+    def update_alerting(self, home_id: str, body: JsonDict) -> Any:
+        """Changes the ``rows`` and per-check ``overrides`` you name;
+        ``{"key": ..., "clear": True}`` puts a check back on its row."""
+        return self._c.request("PATCH", f"/homes/{_seg(home_id)}/alerting", body=body)
+
+    def test_alert(self, home_id: str, row: str) -> Any:
+        """Sends a clearly marked test through one row's real channels, e.g.
+        ``"safety"``."""
+        return self._c.request(
+            "POST", f"/homes/{_seg(home_id)}/test-alert", body={"row": row}
+        )
+
+    def alert_route(self, home_id: str) -> Any:
+        """Who a Safety problem reaches, and whether nobody would be told."""
+        return self._c.request("GET", f"/homes/{_seg(home_id)}/alert-route")
+
+    def start_alert_route(self, home_id: str, kind: str) -> Any:
+        """One-click alerts for this home: ``"email"`` (needs an OAuth token,
+        an API key has no account email), ``"telegram"`` (a link valid 15
+        minutes) or ``"app"``."""
+        return self._c.request(
+            "POST", f"/homes/{_seg(home_id)}/alert-route", body={"kind": kind}
         )
 
 

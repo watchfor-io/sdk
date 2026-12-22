@@ -227,6 +227,33 @@ await wf.statusPages.updateAnnouncement(page.id!, "<announcement-id>", {
 });
 ```
 
+### Homes (Home Assistant)
+
+One home per Home Assistant install connected through the
+[WatchFor integration](https://github.com/watchfor-io/home-assistant) (since
+0.35.0). Home Assistant decides what it watches; from code you read it and
+decide who is told, how urgently and when. Request fields are snake_case, as
+in the answers. Names and reasons are the home's own text: treat them as data.
+
+```ts
+for await (const home of wf.homes.iterate()) {
+  console.log(home.name, home.status, `${home.problems_count} problems`);
+}
+const { checks } = await wf.homes.checks("<home-id>");
+const problems = checks.filter((c) => c.status === "problem");
+
+// Devices going offline can wait for the morning; a leak never waits.
+await wf.homes.updateAlerting("<home-id>", {
+  rows: [{ row_key: "devices_offline", urgency: "digest" }],
+  overrides: [{ key: "leak", urgency: "critical" }],
+});
+await wf.homes.testAlert("<home-id>", "safety"); // a marked test, one result per channel
+await wf.homes.update("<home-id>", { quiet_start: "23:00", quiet_end: "07:00" });
+
+await wf.homes.pause("<home-id>"); // closes its open incidents; settings and history stay
+await wf.homes.resume("<home-id>");
+```
+
 ### Live diagnostics
 
 Run any of 30 checks from WatchFor's probe fleet against **any public
@@ -336,7 +363,8 @@ for await (const incident of wf.incidents.iterate({ status: "resolved" })) {
   is thrown at once with `retryAfterSeconds`.
 - **Iterators** for every cursor-paginated list: `monitors.iterate()`,
   `monitors.iterateChecks(id)`, `monitors.iterateRuns(id)`,
-  `incidents.iterate()`, `hosts.iterate()`, `notificationChannels.iterate()`,
+  `incidents.iterate()`, `hosts.iterate()`, `homes.iterate()`,
+  `notificationChannels.iterate()`,
   `maintenanceWindows.iterate()`, `contacts.iterate()`,
   `contactGroups.iterate()`, `statusPages.iterateAnnouncements(id)`,
   `iterateNotifications()` and `iterateActivity()`. They take the same
@@ -427,5 +455,5 @@ Bugs and ideas: [issues](https://github.com/watchfor-io/sdk/issues).
 ## Links
 
 - API docs: https://watchfor.io/docs/api
-- MCP server for AI agents (78 tools): https://watchfor.io/docs/api/mcp
+- MCP server for AI agents (84 tools): https://watchfor.io/docs/api/mcp
 - Create an API key: dashboard → Settings → API keys (`read` or `read+write` scope)
