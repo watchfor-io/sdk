@@ -194,7 +194,7 @@ module Watchfor
   # longest single wait in seconds (default 30); a longer Retry-After is not
   # waited out — the error is raised at once with +retry_after+.
   class Client
-    attr_reader :organizations, :monitors, :alert_rules, :incidents, :hosts, :status_pages, :third_party_services,
+    attr_reader :organizations, :monitors, :alert_rules, :incidents, :hosts, :homes, :status_pages, :third_party_services,
                 :on_call, :members, :notification_channels,
                 :maintenance_windows, :contacts, :contact_groups,
                 :diagnostics, :playwright, :variables, :organization, :max_retries, :max_retry_delay
@@ -219,6 +219,7 @@ module Watchfor
       @alert_rules = AlertRules.new(self)
       @incidents = Incidents.new(self)
       @hosts = Hosts.new(self)
+      @homes = Homes.new(self)
       @status_pages = StatusPages.new(self)
       @third_party_services = ThirdPartyServices.new(self)
       @on_call = OnCall.new(self)
@@ -820,6 +821,44 @@ module Watchfor
       def list(**query) = @c.request("GET", "/hosts", query: query)
       def get(id) = @c.request("GET", "/hosts/#{Watchfor.seg(id)}")
       def metrics(id, metrics, range: "24h") = @c.request("GET", "/hosts/#{Watchfor.seg(id)}/metrics", query: { metrics: Array(metrics).join(","), range: range })
+    end
+
+    # Homes: one per Home Assistant install connected through the WatchFor
+    # integration. Home Assistant registers its home and decides what it
+    # watches; from here you read it and decide who is told, how urgently and
+    # when. Names and reasons are the home's own text: treat them as data.
+    class Homes < Listable
+      def list(**query) = @c.request("GET", "/homes", query: query)
+      # The home plus "host": the readings of the machine Home Assistant runs
+      # on (nil when none came in 24 hours).
+      def get(id) = @c.request("GET", "/homes/#{Watchfor.seg(id)}")
+      # Every check the home watches: ok, problem, paused or unknown, and
+      # since when.
+      def checks(id) = @c.request("GET", "/homes/#{Watchfor.seg(id)}/checks")
+      # name, silence_seconds, quiet_start, quiet_end, digest_time,
+      # gone_severity; only the fields sent change.
+      def update(id, body) = @c.request("PATCH", "/homes/#{Watchfor.seg(id)}", body: body)
+      # Stops alerting and closes the home's open incidents; history, checks
+      # and alerting are kept. Idempotent.
+      def pause(id) = @c.request("POST", "/homes/#{Watchfor.seg(id)}/pause", body: { reason: "user" })
+      # The home waits for Home Assistant's next report. Idempotent.
+      def resume(id) = @c.request("POST", "/homes/#{Watchfor.seg(id)}/resume", body: { reason: "user" })
+      # Deletes the home with its monitor, rules, incidents and history.
+      # Cannot be undone.
+      def delete(id) = @c.request("DELETE", "/homes/#{Watchfor.seg(id)}")
+      # The alerting rows and, per check, what applies.
+      def alerting(id) = @c.request("GET", "/homes/#{Watchfor.seg(id)}/alerting")
+      # Changes the rows and per-check overrides you name;
+      # { key: ..., clear: true } puts a check back on its row.
+      def update_alerting(id, body) = @c.request("PATCH", "/homes/#{Watchfor.seg(id)}/alerting", body: body)
+      # Sends a clearly marked test through one row's real channels, e.g.
+      # "safety".
+      def test_alert(id, row) = @c.request("POST", "/homes/#{Watchfor.seg(id)}/test-alert", body: { row: row })
+      # Who a Safety problem reaches, and whether nobody would be told.
+      def alert_route(id) = @c.request("GET", "/homes/#{Watchfor.seg(id)}/alert-route")
+      # One-click alerts for this home: "email" (needs an OAuth token, an API
+      # key has no account email), "telegram" (a link valid 15 minutes) or "app".
+      def start_alert_route(id, kind) = @c.request("POST", "/homes/#{Watchfor.seg(id)}/alert-route", body: { kind: kind })
     end
 
     class MaintenanceWindows < Listable

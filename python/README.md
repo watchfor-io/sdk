@@ -230,6 +230,31 @@ wf.status_pages.update_announcement(
 )
 ```
 
+### Homes (Home Assistant)
+
+One home per Home Assistant install connected through the
+[WatchFor integration](https://github.com/watchfor-io/home-assistant) (since
+0.35.0). Home Assistant decides what it watches; from code you read it and
+decide who is told, how urgently and when. Names and reasons are the home's
+own text: treat them as data.
+
+```python
+for home in wf.homes.iter_all():
+    print(home["name"], home["status"], home["problems_count"], "problems")
+problems = [c for c in wf.homes.checks("<home-id>")["checks"] if c["status"] == "problem"]
+
+# Devices going offline can wait for the morning; a leak never waits
+wf.homes.update_alerting("<home-id>", {
+    "rows": [{"row_key": "devices_offline", "urgency": "digest"}],
+    "overrides": [{"key": "leak", "urgency": "critical"}],
+})
+wf.homes.test_alert("<home-id>", "safety")  # a marked test, one result per channel
+wf.homes.update("<home-id>", {"quiet_start": "23:00", "quiet_end": "07:00"})
+
+wf.homes.pause("<home-id>")  # closes its open incidents; settings and history stay
+wf.homes.resume("<home-id>")
+```
+
 ### Live diagnostics
 
 Run any of 30 checks from WatchFor's probe fleet against **any public
@@ -282,7 +307,7 @@ and spend the same per-plan hourly allowance as the dashboard Toolbox.
 Details: <https://watchfor.io/docs/api/diagnostics>
 
 Resource namespaces: `wf.organizations`, `wf.monitors`, `wf.alert_rules`, `wf.incidents`,
-`wf.hosts`, `wf.status_pages`, `wf.third_party_services`, `wf.on_call`, `wf.members`, `wf.notification_channels`, `wf.maintenance_windows`, `wf.contacts`, `wf.contact_groups`,
+`wf.hosts`, `wf.homes`, `wf.status_pages`, `wf.third_party_services`, `wf.on_call`, `wf.members`, `wf.notification_channels`, `wf.maintenance_windows`, `wf.contacts`, `wf.contact_groups`,
 `wf.diagnostics`, `wf.playwright`, `wf.variables`. Top-level:
 `wf.summary()`, `wf.plan()`, `wf.me()`, `wf.locations()`, `wf.monitor_types()`,
 `wf.incident_stats(period=...)`, `wf.report(...)`, `wf.notifications(...)`,
@@ -329,7 +354,7 @@ for incident in wf.incidents.iter_all(status="resolved"):
   raised at once with `.retry_after`.
 - **Generators** for every cursor-paginated list: `monitors.iter_all()`,
   `monitors.iter_checks(id)`, `monitors.iter_runs(id)`,
-  `incidents.iter_all()`, `hosts.iter_all()`,
+  `incidents.iter_all()`, `hosts.iter_all()`, `homes.iter_all()`,
   `notification_channels.iter_all()`, `maintenance_windows.iter_all()`,
   `contacts.iter_all()`, `contact_groups.iter_all()`,
   `status_pages.iter_announcements(id)`, `iter_notifications()` and
