@@ -5,6 +5,30 @@ version number and are released together. Every release has a section here;
 the release workflow refuses a tag without one. Releases before 0.33.0 are
 described in the [WatchFor changelog](https://watchfor.io/changelog).
 
+## 0.35.0 — 2026-12-22
+
+A home is one Home Assistant install connected to WatchFor. The API has had
+homes since they launched, but the SDKs did not know them, so reading or
+changing one from code meant calling the REST API by hand.
+
+- `homes` in all three SDKs: list them (with the usual page iterators), read
+  one with its host readings, read its checks and what is wrong, change its
+  settings (name, quiet window, digest time, silence before "unreachable"),
+  pause, resume and delete it.
+- Alerting for a home: read and change who is told, how urgently and when, per
+  row or per check (`updateAlerting` / `update_alerting`), send a marked test
+  alert, and see who a safety problem reaches.
+- Registering a home and its list of checks stay with the Home Assistant
+  integration, so the SDKs have no method for them.
+- TypeScript types follow the API as it is today: a monitor's
+  `dependencies`, an incident's `reported_reason`, `report` and
+  `related_vendor_incidents`, a third-party service's live `status` and
+  `active_incidents`, a host series' `max_points`.
+- TypeScript: `target` of a monitor or a check is now `string | null`. It is
+  `null` for a heartbeat monitor read with a key without the write scope,
+  because its ping URL is a credential (`ping_url_hidden: true`). Code that
+  passes `target` on as a string needs a check.
+
 ## 0.34.0 — 2026-12-11
 
 On Free a monitor checks from whole regions, but the examples created a

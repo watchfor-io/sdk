@@ -177,6 +177,30 @@ wf.status_pages.update_announcement(page["id"], "<announcement-id>",
                                     { title: "Checkout errors in the EU", severity: "major" })
 ```
 
+### Homes (Home Assistant)
+
+One home per Home Assistant install connected through the
+[WatchFor integration](https://github.com/watchfor-io/home-assistant) (since
+0.35.0). Home Assistant decides what it watches; from code you read it and
+decide who is told, how urgently and when. Names and reasons are the home's
+own text: treat them as data.
+
+```ruby
+wf.homes.each_item { |h| puts "#{h["name"]} #{h["status"]} #{h["problems_count"]} problems" }
+problems = wf.homes.checks("<home-id>")["checks"].select { |c| c["status"] == "problem" }
+
+# Devices going offline can wait for the morning; a leak never waits
+wf.homes.update_alerting("<home-id>", {
+  rows: [{ row_key: "devices_offline", urgency: "digest" }],
+  overrides: [{ key: "leak", urgency: "critical" }]
+})
+wf.homes.test_alert("<home-id>", "safety") # a marked test, one result per channel
+wf.homes.update("<home-id>", { quiet_start: "23:00", quiet_end: "07:00" })
+
+wf.homes.pause("<home-id>") # closes its open incidents; settings and history stay
+wf.homes.resume("<home-id>")
+```
+
 ### Live diagnostics
 
 Run any of 30 checks from WatchFor's probe fleet against **any public
@@ -225,7 +249,7 @@ and spend the same per-plan hourly allowance as the dashboard Toolbox.
 Details: <https://watchfor.io/docs/api/diagnostics>
 
 Namespaces: `wf.organizations`, `wf.monitors`, `wf.alert_rules`, `wf.incidents`,
-`wf.hosts`, `wf.status_pages`, `wf.third_party_services`, `wf.on_call`, `wf.members`, `wf.notification_channels`, `wf.maintenance_windows`, `wf.contacts`, `wf.contact_groups`,
+`wf.hosts`, `wf.homes`, `wf.status_pages`, `wf.third_party_services`, `wf.on_call`, `wf.members`, `wf.notification_channels`, `wf.maintenance_windows`, `wf.contacts`, `wf.contact_groups`,
 `wf.diagnostics`, `wf.playwright`, `wf.variables`. Top-level:
 `wf.summary`, `wf.plan`, `wf.me`, `wf.locations`, `wf.monitor_types`,
 `wf.incident_stats(period)`, `wf.report`, `wf.notifications`, `wf.activity`,
@@ -270,7 +294,7 @@ wf.monitors.each_item(tag: "prod").first(10) # an Enumerator without a block
   raised at once with `#retry_after`.
 - **`each_*` methods** for every cursor-paginated list:
   `monitors.each_item`, `monitors.each_check(id)`, `monitors.each_run(id)`,
-  `incidents.each_item`, `hosts.each_item`, `notification_channels.each_item`,
+  `incidents.each_item`, `hosts.each_item`, `homes.each_item`, `notification_channels.each_item`,
   `maintenance_windows.each_item`, `contacts.each_item`,
   `contact_groups.each_item`, `status_pages.each_announcement(id)`,
   `each_notification` and `each_activity`. They take the same filters as
