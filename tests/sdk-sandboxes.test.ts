@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type SandboxGroupCreated, WatchFor } from "../typescript/src/client";
 
 /**
- * SDKs 0.36.0: groups of sandboxes, their keys and single sandboxes, the
+ * SDKs 0.36.0 and 0.37.0 (getKey): groups of sandboxes, their keys and single sandboxes, the
  * same in TypeScript, Python and Ruby. Each client runs against a local
  * server that records what arrives, so the method, path, query string and
  * body are the real ones.
@@ -145,6 +145,7 @@ const EXPECTED: Seen[] = [
 	call("PATCH", group, { body: { paused: false } }),
 	call("GET", `${group}/keys`),
 	call("POST", `${group}/keys`, { body: { name: "Backend" } }),
+	call("GET", `${group}/keys/${KEY_ID}`),
 	call("DELETE", `${group}/keys/${KEY_ID}`),
 	call("GET", "/sandboxes", {
 		query: { group_id: [GROUP], out_of_memory: ["true"], limit: ["1"] },
@@ -161,7 +162,7 @@ const EXPECTED: Seen[] = [
 	call("DELETE", group),
 ];
 
-describe("SDK 0.36.0: sandboxes", { concurrent: false }, () => {
+describe("SDK: sandboxes", { concurrent: false }, () => {
 	it("TypeScript sends the documented requests", async () => {
 		seen.length = 0;
 		const wf = new WatchFor({ apiKey: "wf_live_x", baseUrl: base });
@@ -179,6 +180,7 @@ describe("SDK 0.36.0: sandboxes", { concurrent: false }, () => {
 		await wf.sandboxGroups.resume(GROUP);
 		expect((await wf.sandboxGroups.keys(GROUP)).data[0]?.id).toBe(KEY_ID);
 		await wf.sandboxGroups.createKey(GROUP, { name: "Backend" });
+		await wf.sandboxGroups.getKey(GROUP, KEY_ID);
 		await wf.sandboxGroups.revokeKey(GROUP, KEY_ID);
 		for await (const s of wf.sandboxes.iterate({
 			group_id: GROUP,
@@ -208,6 +210,7 @@ wf.sandbox_groups.pause(G)
 wf.sandbox_groups.resume(G)
 assert wf.sandbox_groups.keys(G)["data"][0]["id"] == ${JSON.stringify(KEY_ID)}
 wf.sandbox_groups.create_key(G, {"name": "Backend"})
+wf.sandbox_groups.get_key(G, ${JSON.stringify(KEY_ID)})
 wf.sandbox_groups.revoke_key(G, ${JSON.stringify(KEY_ID)})
 assert [s["id"] for s in wf.sandboxes.iter_all(group_id=G, out_of_memory=True, limit=1)] == ["a", "b"]
 assert wf.sandboxes.get(${JSON.stringify(SANDBOX)})["name"] == "build-42"
@@ -235,6 +238,7 @@ wf.sandbox_groups.pause(g)
 wf.sandbox_groups.resume(g)
 raise "keys" unless wf.sandbox_groups.keys(g)["data"][0]["id"] == ${JSON.stringify(KEY_ID)}
 wf.sandbox_groups.create_key(g, { name: "Backend" })
+wf.sandbox_groups.get_key(g, ${JSON.stringify(KEY_ID)})
 wf.sandbox_groups.revoke_key(g, ${JSON.stringify(KEY_ID)})
 wf.sandboxes.each_item(group_id: g, out_of_memory: true, limit: 1) { |x| ids << x["id"] }
 raise ids.inspect unless ids == %w[a b a b]

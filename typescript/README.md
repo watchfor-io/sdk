@@ -273,6 +273,10 @@ const one = await wf.sandboxes.get("<sandbox-id>"); // what slowed it down, size
 
 await wf.sandboxGroups.createKey("<group-id>", { name: "Backend 2" }); // then revokeKey() the old one
 await wf.sandboxGroups.pause("<group-id>");
+
+// Since 0.37.0: a group without a first key, and one key by its id.
+await wf.sandboxGroups.create({ name: "CI jobs", create_key: false });
+await wf.sandboxGroups.getKey("<group-id>", "<key-id>"); // last_used_at
 ```
 
 ### Live diagnostics

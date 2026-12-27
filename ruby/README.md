@@ -220,6 +220,10 @@ one = wf.sandboxes.get("<sandbox-id>") # what slowed it down, size advice, cost
 
 wf.sandbox_groups.create_key("<group-id>", { name: "Backend 2" }) # then revoke_key the old one
 wf.sandbox_groups.pause("<group-id>")
+
+# Since 0.37.0: a group without a first key, and one key by its id.
+wf.sandbox_groups.create({ name: "CI jobs", create_key: false })
+wf.sandbox_groups.get_key("<group-id>", "<key-id>") # last_used_at
 ```
 
 ### Live diagnostics

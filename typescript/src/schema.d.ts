@@ -1744,7 +1744,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Make a group and get its first key (returned once) with the code to connect sandboxes. Owners and admins; plan limit → 403; name in use → 409.
-		 * @description The dashboard's Sandboxes → New group: the same plan limit, the same four alert rules (Out of Memory, Disk Almost Full, Forgotten Sandbox, Can't Reach an Address) routed to the Default contact group, the same Activity Log entry. One group holds as many sandboxes as the plan lets run. The key is in this answer only; WatchFor keeps no copy. With Idempotency-Key, the retry of a create that went through answers the same 201 with the key as null: make another key and revoke the lost one.
+		 * @description The dashboard's Sandboxes → New group: the same plan limit, the same four alert rules (Out of Memory, Disk Almost Full, Forgotten Sandbox, Can't Reach an Address) routed to the Default contact group, the same Activity Log entry. One group holds as many sandboxes as the plan lets run. With `create_key: false` no key is made and `key` is null; with `paused: true` the group starts paused. The key is in this answer only; WatchFor keeps no copy. With Idempotency-Key, the retry of a create that went through answers the same 201 with the key as null: make another key and revoke the lost one.
 		 */
 		post: operations["createSandboxGroup"];
 		delete?: never;
@@ -1803,7 +1803,8 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		get?: never;
+		/** One key of a group: its name and when it was last used, never the key itself. A revoked one → 404. */
+		get: operations["getSandboxKey"];
 		put?: never;
 		post?: never;
 		/** Revoke a key: it and every token it signed stop working within half a minute. Owners and admins; a repeat → 404. */
@@ -5734,6 +5735,14 @@ export interface components {
 				max_homes?: number;
 				/** @description How often Home Assistant reports that it is alive, seconds */
 				home_alive_seconds?: number;
+				/** @description Groups of sandboxes the organization may have */
+				max_sandbox_groups?: number;
+				/** @description Sandboxes watched at the same time in the whole organization. One more is turned away until another ends */
+				max_running_sandboxes?: number;
+				/** @description Seconds between two reports of one sandbox */
+				sandbox_report_interval_seconds?: number;
+				/** @description Days a finished sandbox stays in the list */
+				sandbox_keep_days?: number;
 			} | null;
 			/** @description Live usage. `monitors_by_type` counts monitors per type and matches `limits.max_monitors_by_type` (`browser` = page-speed / Core Web Vitals monitors, `playwright` = scripted browser checks). `browser_checks` is kept for compatibility and equals the playwright count. */
 			usage?: {
@@ -5757,6 +5766,18 @@ export interface components {
 				browser_check_runs_per_month?: number;
 				/** @description Homes that hold a slot, against limits.max_homes (a home waiting for one is not counted) */
 				homes?: number;
+				/** @description Groups of sandboxes, paused ones too, against limits.max_sandbox_groups */
+				sandbox_groups?: number;
+				/** @description Sandboxes running now, against limits.max_running_sandboxes */
+				running_sandboxes?: number;
+			};
+			/** @description The AI Agent in the dashboard and the app. Its credits come once with a plan or are bought, and never expire */
+			ai_agent?: {
+				/** @description false: it is switched off */
+				enabled?: boolean;
+				credits_left?: number;
+				/** @description Credits this plan brings, once: not a monthly amount */
+				plan_credits?: number;
 			};
 		};
 		Notification: {
@@ -7291,6 +7312,16 @@ export interface components {
 				| "docker"
 				| "kubernetes"
 				| "other";
+			/**
+			 * @description true: the group starts paused, so reports are refused and no alert is sent until it is resumed
+			 * @default false
+			 */
+			paused: boolean;
+			/**
+			 * @description false: make no first key, `key` in the answer is null. For tools that make every key themselves (POST /sandbox-groups/{id}/keys)
+			 * @default true
+			 */
+			create_key: boolean;
 		};
 		SandboxGroupUpdate: {
 			/** @description 1-80 characters; two groups of an organization can't share one */
@@ -7545,6 +7576,7 @@ export interface components {
 			created_at: string;
 			/** Format: uri */
 			dashboard_url: string;
+			/** @description The group's first key. null when `create_key` was false */
 			key: {
 				/** @constant */
 				object: "sandbox_key";
@@ -7556,7 +7588,7 @@ export interface components {
 				last_used_at: string | null;
 				/** @description The key itself, only in this answer: WatchFor keeps no copy. Store it where you start sandboxes and never put it inside a sandbox that runs code you don't trust. null when an Idempotency-Key replays the answer */
 				key: string | null;
-			};
+			} | null;
 			/** @description Code that puts sandhopper into a sandbox of this provider. It reads the key from the environment variable it names */
 			setup: {
 				label: string;
@@ -13024,6 +13056,49 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["SandboxKeyCreated"];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Error"];
+				};
+			};
+		};
+	};
+	getSandboxKey: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Group id (UUID) */
+				id: string;
+				/** @description Key id: the 12 characters after wfsk_ */
+				key_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "object": "sandbox_key",
+					 *       "id": "k3v9x2m7q4ab",
+					 *       "name": "First key",
+					 *       "created_at": "2026-12-20T09:12:31.000Z",
+					 *       "last_used_at": "2026-12-24T16:20:11.000Z"
+					 *     }
+					 */
+					"application/json": components["schemas"]["SandboxKey"];
 				};
 			};
 			/** @description Error */

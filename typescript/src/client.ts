@@ -187,9 +187,14 @@ export type SandboxGroup = components["schemas"]["SandboxGroup"];
 /** `sandboxGroups.get()`: with what slowed its sandboxes down over the last
  *  24 hours, whether their size is right and about what they cost. */
 export type SandboxGroupDetail = components["schemas"]["SandboxGroupDetail"];
-export type SandboxGroupCreate = components["schemas"]["SandboxGroupCreate"];
+/** Only `name` is needed. */
+export type SandboxGroupCreate = Pick<
+	components["schemas"]["SandboxGroupCreate"],
+	"name"
+> &
+	Partial<components["schemas"]["SandboxGroupCreate"]>;
 /** `sandboxGroups.create()`: the group, its first key and the code. The key
- *  is in this answer only. */
+ *  is in this answer only; `key` is null after `create_key: false`. */
 export type SandboxGroupCreated = components["schemas"]["SandboxGroupCreated"];
 export type SandboxGroupUpdate = components["schemas"]["SandboxGroupUpdate"];
 /** A key of a group, without the key itself. */
@@ -1912,7 +1917,8 @@ export class WatchFor {
 			paginate(q.cursor, (cursor) => this.sandboxGroups.list({ ...q, cursor })),
 		get: (id: string): Promise<SandboxGroupDetail> =>
 			this.request("GET", path`/sandbox-groups/${id}`),
-		/** Makes a group with its rules and its first key, shown once. With an
+		/** Makes a group with its rules and its first key, shown once
+		 *  (`create_key: false`: no key; `paused: true`: starts paused). With an
 		 *  idempotency key a repeat within a day makes no second group. */
 		create: (
 			body: SandboxGroupCreate,
@@ -1937,6 +1943,9 @@ export class WatchFor {
 		/** The keys that work, with when each was last used. */
 		keys: (id: string): Promise<List<SandboxKey>> =>
 			this.request("GET", path`/sandbox-groups/${id}/keys`),
+		/** One of them, without the key itself; a revoked one is a 404. */
+		getKey: (id: string, keyId: string): Promise<SandboxKey> =>
+			this.request("GET", path`/sandbox-groups/${id}/keys/${keyId}`),
 		/** One more key, shown once: to replace another without a gap. */
 		createKey: (
 			id: string,
