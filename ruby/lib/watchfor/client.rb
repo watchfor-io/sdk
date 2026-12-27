@@ -872,7 +872,8 @@ module Watchfor
       # With what slowed its sandboxes down over the last 24 hours, whether
       # their size is right and about what they cost.
       def get(id) = @c.request("GET", "/sandbox-groups/#{Watchfor.seg(id)}")
-      # Makes a group with its rules and its first key, shown once. With an
+      # Makes a group with its rules and its first key, shown once
+      # (create_key: false: no key; paused: true: starts paused). With an
       # idempotency key a repeat within a day makes no second group.
       def create(body, idempotency_key: nil) = @c.request("POST", "/sandbox-groups", body: body, idempotency_key: idempotency_key)
       # name: and paused:, only the fields sent change.
@@ -886,6 +887,8 @@ module Watchfor
       def delete(id) = @c.request("DELETE", "/sandbox-groups/#{Watchfor.seg(id)}")
       # The keys that work, with when each was last used.
       def keys(id) = @c.request("GET", "/sandbox-groups/#{Watchfor.seg(id)}/keys")
+      # One of them, without the key itself; a revoked one is a 404.
+      def get_key(id, key_id) = @c.request("GET", "/sandbox-groups/#{Watchfor.seg(id)}/keys/#{Watchfor.seg(key_id)}")
       # One more key, shown once: to replace another without a gap.
       def create_key(id, body = {}, idempotency_key: nil) = @c.request("POST", "/sandbox-groups/#{Watchfor.seg(id)}/keys", body: body, idempotency_key: idempotency_key)
       # The key and every token it signed stop working within half a minute.

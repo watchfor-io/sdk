@@ -5,6 +5,16 @@ version number and are released together. Every release has a section here;
 the release workflow refuses a tag without one. Releases before 0.33.0 are
 described in the [WatchFor changelog](https://watchfor.io/changelog).
 
+## 0.37.0 — 2026-12-27
+
+- `sandboxGroups.getKey(groupId, keyId)` (`sandbox_groups.get_key` in Python
+  and Ruby) reads one key: its name and when it was last used.
+- `sandboxGroups.create` takes `create_key: false` for a group without a first
+  key and `paused: true` for one that starts paused. `key` in the answer is
+  null then.
+- `plan` has the sandbox limits and what is used of them, and `ai_agent` with
+  the credits left.
+
 ## 0.36.0 — 2026-12-27
 
 WatchFor now watches sandboxes: the short-lived machines agents and jobs run

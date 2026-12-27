@@ -1464,8 +1464,10 @@ class _SandboxGroups(_Listable):
         return self._c.request("GET", f"/sandbox-groups/{_seg(group_id)}")
 
     def create(self, body: JsonDict, idempotency_key: Optional[str] = None) -> Any:
-        """Makes a group with its rules and its first key, shown once. With an
-        idempotency key a repeat within a day makes no second group."""
+        """Makes a group with its rules and its first key, shown once
+        (``create_key=False`` in the body: no key; ``paused=True``: starts
+        paused). With an idempotency key a repeat within a day makes no
+        second group."""
         return self._c.request(
             "POST", "/sandbox-groups", body=body, idempotency_key=idempotency_key
         )
@@ -1490,6 +1492,12 @@ class _SandboxGroups(_Listable):
     def keys(self, group_id: str) -> Any:
         """The keys that work, with when each was last used."""
         return self._c.request("GET", f"/sandbox-groups/{_seg(group_id)}/keys")
+
+    def get_key(self, group_id: str, key_id: str) -> Any:
+        """One of them, without the key itself; a revoked one is a 404."""
+        return self._c.request(
+            "GET", f"/sandbox-groups/{_seg(group_id)}/keys/{_seg(key_id)}"
+        )
 
     def create_key(
         self,
