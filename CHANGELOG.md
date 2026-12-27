@@ -5,6 +5,23 @@ version number and are released together. Every release has a section here;
 the release workflow refuses a tag without one. Releases before 0.33.0 are
 described in the [WatchFor changelog](https://watchfor.io/changelog).
 
+## 0.36.0 — 2026-12-27
+
+WatchFor now watches sandboxes: the short-lived machines agents and jobs run
+in (E2B, Vercel Sandbox, Modal, Daytona, Docker, Kubernetes, any Linux), from
+inside, with [sandhopper](https://github.com/watchfor-io/sandhopper).
+
+- `sandboxGroups` (`sandbox_groups` in Python and Ruby): list groups with the
+  usual page iterators, create one and get its key and the code that connects
+  it, read it with its day, change, pause, resume and delete it, and list,
+  add and revoke its keys.
+- `sandboxes`: list single sandboxes, for example those that ran out of memory,
+  and read one: how it ended, what slowed it down, whether its size is right,
+  about what it cost, and which addresses it can't reach.
+- A new key is in the answer to its creation only. It belongs on your backend,
+  never into a sandbox.
+- TypeScript types follow the API as it is today. Nothing was removed.
+
 ## 0.35.0 — 2026-12-22
 
 A home is one Home Assistant install connected to WatchFor. The API has had
