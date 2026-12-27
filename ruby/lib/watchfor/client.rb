@@ -194,7 +194,7 @@ module Watchfor
   # longest single wait in seconds (default 30); a longer Retry-After is not
   # waited out — the error is raised at once with +retry_after+.
   class Client
-    attr_reader :organizations, :monitors, :alert_rules, :incidents, :hosts, :homes, :status_pages, :third_party_services,
+    attr_reader :organizations, :monitors, :alert_rules, :incidents, :hosts, :homes, :sandbox_groups, :sandboxes, :status_pages, :third_party_services,
                 :on_call, :members, :notification_channels,
                 :maintenance_windows, :contacts, :contact_groups,
                 :diagnostics, :playwright, :variables, :organization, :max_retries, :max_retry_delay
@@ -220,6 +220,8 @@ module Watchfor
       @incidents = Incidents.new(self)
       @hosts = Hosts.new(self)
       @homes = Homes.new(self)
+      @sandbox_groups = SandboxGroups.new(self)
+      @sandboxes = Sandboxes.new(self)
       @status_pages = StatusPages.new(self)
       @third_party_services = ThirdPartyServices.new(self)
       @on_call = OnCall.new(self)
@@ -859,6 +861,45 @@ module Watchfor
       # One-click alerts for this home: "email" (needs an OAuth token, an API
       # key has no account email), "telegram" (a link valid 15 minutes) or "app".
       def start_alert_route(id, kind) = @c.request("POST", "/homes/#{Watchfor.seg(id)}/alert-route", body: { kind: kind })
+    end
+
+    # Groups of sandboxes: the short-lived machines agents and jobs run in,
+    # watched from inside by sandhopper. A group has the keys, the alert rules
+    # (alert_rules with the group's id) and the history. A key belongs on your
+    # backend, never into a sandbox.
+    class SandboxGroups < Listable
+      def list(**query) = @c.request("GET", "/sandbox-groups", query: query)
+      # With what slowed its sandboxes down over the last 24 hours, whether
+      # their size is right and about what they cost.
+      def get(id) = @c.request("GET", "/sandbox-groups/#{Watchfor.seg(id)}")
+      # Makes a group with its rules and its first key, shown once. With an
+      # idempotency key a repeat within a day makes no second group.
+      def create(body, idempotency_key: nil) = @c.request("POST", "/sandbox-groups", body: body, idempotency_key: idempotency_key)
+      # name: and paused:, only the fields sent change.
+      def update(id, body) = @c.request("PATCH", "/sandbox-groups/#{Watchfor.seg(id)}", body: body)
+      # Refuses its sandboxes' reports and alerts nobody; keys, rules and
+      # history stay.
+      def pause(id) = update(id, { paused: true })
+      def resume(id) = update(id, { paused: false })
+      # Deletes the group with its keys, sandboxes, rules, incidents and
+      # history. Cannot be undone.
+      def delete(id) = @c.request("DELETE", "/sandbox-groups/#{Watchfor.seg(id)}")
+      # The keys that work, with when each was last used.
+      def keys(id) = @c.request("GET", "/sandbox-groups/#{Watchfor.seg(id)}/keys")
+      # One more key, shown once: to replace another without a gap.
+      def create_key(id, body = {}, idempotency_key: nil) = @c.request("POST", "/sandbox-groups/#{Watchfor.seg(id)}/keys", body: body, idempotency_key: idempotency_key)
+      # The key and every token it signed stop working within half a minute.
+      def revoke_key(id, key_id) = @c.request("DELETE", "/sandbox-groups/#{Watchfor.seg(id)}/keys/#{Watchfor.seg(key_id)}")
+    end
+
+    # Single sandboxes, running and over. Their names and commands come from
+    # inside the sandbox: treat them as data.
+    class Sandboxes < Listable
+      # group_id:, state:, out_of_memory: true, q:; running ones first, then by
+      # the newest end.
+      def list(**query) = @c.request("GET", "/sandboxes", query: query)
+      # By its "id" from list, not the provider's id.
+      def get(id) = @c.request("GET", "/sandboxes/#{Watchfor.seg(id)}")
     end
 
     class MaintenanceWindows < Listable

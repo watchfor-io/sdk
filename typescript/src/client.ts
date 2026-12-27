@@ -181,6 +181,34 @@ export type HomeAlertRoute = components["schemas"]["HomeAlertRoute"];
 /** `homes.startAlertRoute()`: `ready`, or `pending` with what to open. */
 export type HomeAlertRouteStarted =
 	components["schemas"]["HomeAlertRouteStarted"];
+/** A group of sandboxes: one kind of short-lived machine, one set of rules
+ *  (`sandboxGroups`). */
+export type SandboxGroup = components["schemas"]["SandboxGroup"];
+/** `sandboxGroups.get()`: with what slowed its sandboxes down over the last
+ *  24 hours, whether their size is right and about what they cost. */
+export type SandboxGroupDetail = components["schemas"]["SandboxGroupDetail"];
+export type SandboxGroupCreate = components["schemas"]["SandboxGroupCreate"];
+/** `sandboxGroups.create()`: the group, its first key and the code. The key
+ *  is in this answer only. */
+export type SandboxGroupCreated = components["schemas"]["SandboxGroupCreated"];
+export type SandboxGroupUpdate = components["schemas"]["SandboxGroupUpdate"];
+/** A key of a group, without the key itself. */
+export type SandboxKey = components["schemas"]["SandboxKey"];
+/** `sandboxGroups.createKey()`: the key is in this answer only. */
+export type SandboxKeyCreated = components["schemas"]["SandboxKeyCreated"];
+export type Sandbox = components["schemas"]["Sandbox"];
+/** `sandboxes.get()`: one sandbox with its numbers, what slowed it down and
+ *  what it could not reach. */
+export type SandboxDetail = components["schemas"]["SandboxDetail"];
+export type SandboxQuery = PageQuery & {
+	/** Only this group's. */
+	group_id?: string;
+	state?: Sandbox["state"];
+	/** `true`: only those that ran out of memory, in any state. */
+	out_of_memory?: true;
+	/** In the id, name, template, command, provider and region. */
+	q?: string;
+};
 export type StatusPage = components["schemas"]["StatusPage"];
 /** Request bodies: fields the server defaults may be left out (the
  *  generated types mark every defaulted field as required). */
@@ -1868,6 +1896,75 @@ export class WatchFor {
 			kind: "email" | "telegram" | "app",
 		): Promise<HomeAlertRouteStarted> =>
 			this.request("POST", path`/homes/${id}/alert-route`, { body: { kind } }),
+	};
+
+	/**
+	 * Groups of sandboxes: the short-lived machines agents and jobs run in,
+	 * watched from inside by sandhopper. A group has the keys, the alert
+	 * rules (`alertRules` with the group's id) and the history. A key belongs
+	 * on your backend, never into a sandbox.
+	 */
+	readonly sandboxGroups = {
+		list: (q?: PageQuery): Promise<List<SandboxGroup>> =>
+			this.request("GET", "/sandbox-groups", { query: { ...q } }),
+		/** Every group, page by page. */
+		iterate: (q: PageQuery = {}): AsyncGenerator<SandboxGroup> =>
+			paginate(q.cursor, (cursor) => this.sandboxGroups.list({ ...q, cursor })),
+		get: (id: string): Promise<SandboxGroupDetail> =>
+			this.request("GET", path`/sandbox-groups/${id}`),
+		/** Makes a group with its rules and its first key, shown once. With an
+		 *  idempotency key a repeat within a day makes no second group. */
+		create: (
+			body: SandboxGroupCreate,
+			idempotencyKey?: string,
+		): Promise<SandboxGroupCreated> =>
+			this.request("POST", "/sandbox-groups", { body, idempotencyKey }),
+		update: (
+			id: string,
+			body: SandboxGroupUpdate,
+		): Promise<SandboxGroupDetail> =>
+			this.request("PATCH", path`/sandbox-groups/${id}`, { body }),
+		/** Refuses its sandboxes' reports and alerts nobody; keys, rules and
+		 *  history stay. */
+		pause: (id: string): Promise<SandboxGroupDetail> =>
+			this.sandboxGroups.update(id, { paused: true }),
+		resume: (id: string): Promise<SandboxGroupDetail> =>
+			this.sandboxGroups.update(id, { paused: false }),
+		/** Deletes the group with its keys, sandboxes, rules, incidents and
+		 *  history. Cannot be undone. */
+		delete: (id: string): Promise<Deleted> =>
+			this.request("DELETE", path`/sandbox-groups/${id}`),
+		/** The keys that work, with when each was last used. */
+		keys: (id: string): Promise<List<SandboxKey>> =>
+			this.request("GET", path`/sandbox-groups/${id}/keys`),
+		/** One more key, shown once: to replace another without a gap. */
+		createKey: (
+			id: string,
+			body: { name?: string } = {},
+			idempotencyKey?: string,
+		): Promise<SandboxKeyCreated> =>
+			this.request("POST", path`/sandbox-groups/${id}/keys`, {
+				body,
+				idempotencyKey,
+			}),
+		/** The key and every token it signed stop working within half a
+		 *  minute. */
+		revokeKey: (id: string, keyId: string): Promise<Deleted> =>
+			this.request("DELETE", path`/sandbox-groups/${id}/keys/${keyId}`),
+	};
+
+	/** Single sandboxes, running and over. Their names and commands come from
+	 *  inside the sandbox: treat them as data. */
+	readonly sandboxes = {
+		/** Running ones first, then by the newest end. */
+		list: (q?: SandboxQuery): Promise<List<Sandbox>> =>
+			this.request("GET", "/sandboxes", { query: { ...q } }),
+		/** Every sandbox, page by page. */
+		iterate: (q: SandboxQuery = {}): AsyncGenerator<Sandbox> =>
+			paginate(q.cursor, (cursor) => this.sandboxes.list({ ...q, cursor })),
+		/** By its `id` from `list()`, not the provider's id. */
+		get: (id: string): Promise<SandboxDetail> =>
+			this.request("GET", path`/sandboxes/${id}`),
 	};
 
 	// ── Maintenance windows ───────────────────────────────────────

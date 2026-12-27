@@ -255,6 +255,26 @@ wf.homes.pause("<home-id>")  # closes its open incidents; settings and history s
 wf.homes.resume("<home-id>")
 ```
 
+### Sandboxes
+
+The short-lived machines agents and jobs run in, watched from inside by
+[sandhopper](https://watchfor.io/sandhopper) (since 0.36.0). A group has the keys,
+the alert rules and the history. Its key belongs on your backend, never into a
+sandbox:
+
+```python
+group = wf.sandbox_groups.create({"name": "Coding agents", "provider": "e2b"})
+# group["key"]["key"] is in this answer only: store it as WATCHFOR_KEY where you
+# start sandboxes. group["setup"] has the code that puts sandhopper into them.
+
+for s in wf.sandboxes.iter_all(group_id="<group-id>", out_of_memory=True):
+    print(s["name"], s["state"])
+one = wf.sandboxes.get("<sandbox-id>")  # what slowed it down, size advice, cost
+
+wf.sandbox_groups.create_key("<group-id>", {"name": "Backend 2"})  # then revoke_key() the old one
+wf.sandbox_groups.pause("<group-id>")
+```
+
 ### Live diagnostics
 
 Run any of 30 checks from WatchFor's probe fleet against **any public

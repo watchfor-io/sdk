@@ -305,6 +305,8 @@ class WatchFor:
         self.incidents = _Incidents(self)
         self.hosts = _Hosts(self)
         self.homes = _Homes(self)
+        self.sandbox_groups = _SandboxGroups(self)
+        self.sandboxes = _Sandboxes(self)
         self.status_pages = _StatusPages(self)
         self.third_party_services = _ThirdPartyServices(self)
         self.on_call = _OnCall(self)
@@ -1445,6 +1447,84 @@ class _Homes(_Listable):
         return self._c.request(
             "POST", f"/homes/{_seg(home_id)}/alert-route", body={"kind": kind}
         )
+
+
+class _SandboxGroups(_Listable):
+    """Groups of sandboxes: the short-lived machines agents and jobs run in,
+    watched from inside by sandhopper. A group has the keys, the alert rules
+    (``alert_rules`` with the group's id) and the history. A key belongs on
+    your backend, never into a sandbox."""
+
+    def list(self, **query: Any) -> Any:
+        return self._c.request("GET", "/sandbox-groups", query=query)
+
+    def get(self, group_id: str) -> Any:
+        """With what slowed its sandboxes down over the last 24 hours, whether
+        their size is right and about what they cost."""
+        return self._c.request("GET", f"/sandbox-groups/{_seg(group_id)}")
+
+    def create(self, body: JsonDict, idempotency_key: Optional[str] = None) -> Any:
+        """Makes a group with its rules and its first key, shown once. With an
+        idempotency key a repeat within a day makes no second group."""
+        return self._c.request(
+            "POST", "/sandbox-groups", body=body, idempotency_key=idempotency_key
+        )
+
+    def update(self, group_id: str, body: JsonDict) -> Any:
+        """``name`` and ``paused``; only the fields sent change."""
+        return self._c.request("PATCH", f"/sandbox-groups/{_seg(group_id)}", body=body)
+
+    def pause(self, group_id: str) -> Any:
+        """Refuses its sandboxes' reports and alerts nobody; keys, rules and
+        history stay."""
+        return self.update(group_id, {"paused": True})
+
+    def resume(self, group_id: str) -> Any:
+        return self.update(group_id, {"paused": False})
+
+    def delete(self, group_id: str) -> Any:
+        """Deletes the group with its keys, sandboxes, rules, incidents and
+        history. Cannot be undone."""
+        return self._c.request("DELETE", f"/sandbox-groups/{_seg(group_id)}")
+
+    def keys(self, group_id: str) -> Any:
+        """The keys that work, with when each was last used."""
+        return self._c.request("GET", f"/sandbox-groups/{_seg(group_id)}/keys")
+
+    def create_key(
+        self,
+        group_id: str,
+        body: Optional[JsonDict] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Any:
+        """One more key, shown once: to replace another without a gap."""
+        return self._c.request(
+            "POST",
+            f"/sandbox-groups/{_seg(group_id)}/keys",
+            body=body or {},
+            idempotency_key=idempotency_key,
+        )
+
+    def revoke_key(self, group_id: str, key_id: str) -> Any:
+        """The key and every token it signed stop working within half a
+        minute."""
+        return self._c.request(
+            "DELETE", f"/sandbox-groups/{_seg(group_id)}/keys/{_seg(key_id)}"
+        )
+
+
+class _Sandboxes(_Listable):
+    """Single sandboxes, running and over. Their names and commands come from
+    inside the sandbox: treat them as data."""
+
+    def list(self, **query: Any) -> Any:
+        """``group_id``, ``state``, ``out_of_memory=True``, ``q``; running ones
+        first, then by the newest end."""
+        return self._c.request("GET", "/sandboxes", query=query)
+
+    def get(self, sandbox_id: str) -> Any:
+        """By its ``id`` from ``list()``, not the provider's id."""
+        return self._c.request("GET", f"/sandboxes/{_seg(sandbox_id)}")
 
 
 class _MaintenanceWindows(_Listable):

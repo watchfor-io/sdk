@@ -254,6 +254,27 @@ await wf.homes.pause("<home-id>"); // closes its open incidents; settings and hi
 await wf.homes.resume("<home-id>");
 ```
 
+### Sandboxes
+
+The short-lived machines agents and jobs run in, watched from inside by
+[sandhopper](https://watchfor.io/sandhopper) (since 0.36.0). A group has the keys,
+the alert rules and the history. Its key belongs on your backend, never into a
+sandbox:
+
+```ts
+const group = await wf.sandboxGroups.create({ name: "Coding agents", provider: "e2b" });
+// group.key.key is in this answer only: store it as WATCHFOR_KEY where you start
+// sandboxes. group.setup has the code that puts sandhopper into them.
+
+for await (const s of wf.sandboxes.iterate({ group_id: "<group-id>", out_of_memory: true })) {
+  console.log(s.name, s.state);
+}
+const one = await wf.sandboxes.get("<sandbox-id>"); // what slowed it down, size advice, cost
+
+await wf.sandboxGroups.createKey("<group-id>", { name: "Backend 2" }); // then revokeKey() the old one
+await wf.sandboxGroups.pause("<group-id>");
+```
+
 ### Live diagnostics
 
 Run any of 30 checks from WatchFor's probe fleet against **any public
@@ -455,5 +476,5 @@ Bugs and ideas: [issues](https://github.com/watchfor-io/sdk/issues).
 ## Links
 
 - API docs: https://watchfor.io/docs/api
-- MCP server for AI agents (84 tools): https://watchfor.io/docs/api/mcp
+- MCP server for AI agents (88 tools): https://watchfor.io/docs/api/mcp
 - Create an API key: dashboard → Settings → API keys (`read` or `read+write` scope)
